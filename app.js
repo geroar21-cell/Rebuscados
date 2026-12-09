@@ -6,7 +6,7 @@ const app = $("#app"), barR = $("#barR");
 const params = new URLSearchParams(location.search);
 const MOCK = params.has("mock");
 const SP = params.has("fast") ? .3 : 1;
-const T_ANSWER = 20000 * SP, T_VOTE = 10000 * SP, T_REVEAL = 12000 * SP, T_SPIN = 5600, T_FINAL = 5500 * SP, LIVES = 3, FINAL_LIVES = 2;
+const T_ANSWER = 20000 * SP, T_VOTE = 10000 * SP, T_REVEAL = 12000 * SP, T_SPIN = 5600, T_FINAL = 5500 * SP, LIVES = 3, FINAL_LIVES = 3;
 
 // ---------------- utilidades ----------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -115,22 +115,27 @@ const sfx = {
 const SPK = on => on ? '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>' : '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 function soundBtn() { return `<button class="ghost sm snd" id="snd" style="color:#fff" aria-label="${SND.on ? "Quitar sonido" : "Poner sonido"}" aria-pressed="${SND.on}">${SPK(SND.on)}</button>` }
 // ---------------- iconos de jugador (15) ----------------
+const INK = "#1d1412";
+const eye = (x, y, r = 4, px = .8, py = .5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="1.3"/><circle cx="${x + px}" cy="${y + py}" r="${(r * .48).toFixed(1)}" fill="${INK}"/>`;
+const eyes = (y, d = 6, r, px, py) => eye(24 - d, y, r, px, py) + eye(24 + d, y, r, px, py);
+const ln = (d, w = 1.5, c = INK) => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const mane = Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<circle cx="${(24 + 16 * Math.cos(a)).toFixed(1)}" cy="${(25 + 16 * Math.sin(a)).toFixed(1)}" r="5.5" fill="#d9480f"/>` }).join("");
 const AV = [
-  { c: "#f59f00", g: '<circle cx="24" cy="24" r="8" fill="#fff"/><path d="M24 7v5M24 36v5M7 24h5M36 24h5M12 12l3.5 3.5M32.5 32.5L36 36M36 12l-3.5 3.5M15.5 32.5L12 36" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>' },
-  { c: "#5f3dc4", g: '<path d="M30 9a15 15 0 1 0 9 23A12 12 0 0 1 30 9z" fill="#fff"/>' },
-  { c: "#e8590c", g: '<path d="M24 7l5 10.6 11.6 1.3-8.7 7.8 2.4 11.5L24 32.4l-10.3 5.8 2.4-11.5-8.7-7.8 11.6-1.3z" fill="#fff"/>' },
-  { c: "#212529", g: '<path d="M28 5L12 27h10l-4 16 17-23H25z" fill="#ffd23f"/>' },
-  { c: "#d6336c", g: '<path d="M24 40s-12-7-15-14.5C6.8 20 10 13.5 16 13.5c3.4 0 5.6 2 8 5 2.4-3 4.6-5 8-5 6 0 9.2 6.5 7 12C36 33 24 40 24 40z" fill="#fff"/>' },
-  { c: "#1864ab", g: '<path d="M24 6c6 5 8 12 8 20l-3 6H19l-3-6c0-8 2-15 8-20z" fill="#fff"/><circle cx="24" cy="20" r="3.5" fill="currentColor"/><path d="M16 25l-5 8 7-1zM32 25l5 8-7-1zM21 35l3 7 3-7z" fill="#ffd23f"/>' },
-  { c: "#74b816", g: '<g fill="#fff"><circle cx="24" cy="14" r="6"/><circle cx="33.5" cy="21" r="6"/><circle cx="30" cy="32" r="6"/><circle cx="18" cy="32" r="6"/><circle cx="14.5" cy="21" r="6"/></g><circle cx="24" cy="24" r="5" fill="#ffd23f"/>' },
-  { c: "#2b8a3e", g: '<rect x="20" y="9" width="8" height="31" rx="4" fill="#fff"/><path d="M20 28h-3a3 3 0 0 1-3-3v-7M28 23h3a3 3 0 0 0 3-3v-5" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M13 41h22" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' },
-  { c: "#c92a2a", g: '<path d="M24 41L9 13c10-5 20-5 30 0z" fill="#fff"/><path d="M9 13c10-5 20-5 30 0" stroke="#ffd23f" stroke-width="4" fill="none" stroke-linecap="round"/><g fill="currentColor"><circle cx="20" cy="20" r="2.6"/><circle cx="28" cy="23" r="2.6"/><circle cx="24" cy="31" r="2.4"/></g>' },
-  { c: "#8d5524", g: '<circle cx="24" cy="24" r="15" fill="#fff"/><path d="M24 17l6 4.5-2.3 7h-7.4L18 21.5z" fill="currentColor"/><path d="M24 17V9.5M30 21.5l7-2.5M27.7 28.5l4.3 6M20.3 28.5L16 34.5M18 21.5L11 19" stroke="currentColor" stroke-width="2"/>' },
-  { c: "#9c36b5", g: '<path d="M20 34V13l16-4v21" stroke="#fff" stroke-width="3.5" fill="none" stroke-linejoin="round"/><ellipse cx="15.5" cy="34" rx="5.5" ry="4.5" fill="#fff"/><ellipse cx="31.5" cy="30" rx="5.5" ry="4.5" fill="#fff"/>' },
-  { c: "#0ca678", g: '<path d="M14 12h20l7 9-17 20L7 21z" fill="#fff"/><path d="M7 21h34M18 12l-3 9 9 20 9-20-3-9" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/>' },
-  { c: "#339af0", g: '<path d="M7 24c6-9 18-11 26-2l7-6v16l-7-6c-8 9-20 7-26-2z" fill="#fff"/><circle cx="15" cy="22" r="2.2" fill="currentColor"/>' },
-  { c: "#b08900", g: '<path d="M10 34l-2-18 9 7 7-11 7 11 9-7-2 18z" fill="#fff"/><path d="M10 39h28" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>' },
-  { c: "#868e96", g: '<path d="M12 40V22a12 12 0 0 1 24 0v18l-4-3-4 3-4-3-4 3-4-3z" fill="#fff"/><circle cx="19.5" cy="22" r="2.6" fill="currentColor"/><circle cx="28.5" cy="22" r="2.6" fill="currentColor"/>' }
+  { n: "Gato", c: "#ffe3c2", g: `<path d="M10 24L11 7l11 9zM38 24L37 7l-11 9z" fill="#f08c00"/><path d="M13 19l.6-8 6 5zM35 19l-.6-8-6 5z" fill="#ffa8a8"/><ellipse cx="24" cy="29" rx="15" ry="13" fill="#f08c00"/>${ln("M24 16.5v4M20 17.5l1 3.5M28 17.5l-1 3.5", 2, "#d9480f")}${eyes(26, 6.5, 4.4, 1.3, .3)}<path d="M22 31.5h4l-2 2.4z" fill="#e64980"/>${ln("M20 35.5q2 2 4 0q2 2 4 0")}${ln("M8 31l7 1M8 35l7-1M40 31l-7 1M40 35l-7-1", 1.1)}` },
+  { n: "Perro", c: "#cfe8ff", g: `<ellipse cx="11" cy="25" rx="5" ry="10.5" transform="rotate(18 11 25)" fill="#7c4a24"/><ellipse cx="37" cy="25" rx="5" ry="10.5" transform="rotate(-18 37 25)" fill="#7c4a24"/><circle cx="24" cy="25" r="13" fill="#c8874f"/><ellipse cx="30" cy="21.5" rx="5" ry="5.5" fill="#7c4a24"/><ellipse cx="24" cy="33" rx="8" ry="6" fill="#f3d9b5"/>${eyes(22, 6, 3.8, -.9, .5)}<ellipse cx="24" cy="30.5" rx="3.2" ry="2.3" fill="${INK}"/><path d="M21.5 35h5v3.5a2.5 2.5 0 0 1-5 0z" fill="#ff6b81"/>${ln("M19.5 34.5q4.5 2.5 9 0", 1.4)}` },
+  { n: "Zorro", c: "#fff0c2", g: `<path d="M8 10l9 9h14l9-9-2 18-14 14-14-14z" fill="#f76707"/><path d="M11 13l5 6-4 3zM37 13l-5 6 4 3z" fill="${INK}" opacity=".7"/><path d="M10 26l14 16 14-16-7 2-7 4-7-4z" fill="#fff"/>${eyes(24.5, 6, 3.6, 1, -.4)}<circle cx="24" cy="37" r="2.5" fill="${INK}"/>` },
+  { n: "Oso", c: "#ead8c3", g: `<circle cx="12.5" cy="14" r="6" fill="#8d5524"/><circle cx="35.5" cy="14" r="6" fill="#8d5524"/><circle cx="12.5" cy="14" r="3" fill="#c08552"/><circle cx="35.5" cy="14" r="3" fill="#c08552"/><circle cx="24" cy="27" r="14" fill="#8d5524"/><ellipse cx="24" cy="33" rx="7.5" ry="5.8" fill="#e0b98a"/>${eyes(24, 6, 3.4, 0, 1.1)}<ellipse cx="24" cy="30.5" rx="3" ry="2.2" fill="${INK}"/>${ln("M24 32.5v2.5M21 35.5q3 2 6 0", 1.4)}` },
+  { n: "Panda", c: "#c5f6fa", g: `<circle cx="12.5" cy="14" r="6" fill="${INK}"/><circle cx="35.5" cy="14" r="6" fill="${INK}"/><circle cx="24" cy="27" r="14.5" fill="#fff"/><ellipse cx="17.5" cy="25" rx="5" ry="6.5" transform="rotate(28 17.5 25)" fill="${INK}"/><ellipse cx="30.5" cy="25" rx="5" ry="6.5" transform="rotate(-28 30.5 25)" fill="${INK}"/>${eye(17.8, 24.5, 2.8, .9, .3)}${eye(30.2, 24.5, 2.8, -.9, .3)}<ellipse cx="24" cy="31.5" rx="2.6" ry="1.8" fill="${INK}"/>${ln("M21 34.5q3 2.5 6 0", 1.4)}` },
+  { n: "Cerdo", c: "#ffe0ea", g: `<path d="M11 20L8 8l11 6zM37 20l3-12-11 6z" fill="#f783ac"/><circle cx="24" cy="26" r="14" fill="#faa2c1"/>${eyes(21.5, 6.5, 3.6, .3, .9)}<ellipse cx="24" cy="30.5" rx="6.5" ry="4.8" fill="#f783ac"/><ellipse cx="21.6" cy="30.5" rx="1.3" ry="2" fill="#a61e4d"/><ellipse cx="26.4" cy="30.5" rx="1.3" ry="2" fill="#a61e4d"/>${ln("M21 37q3 1.6 6 0", 1.4, "#a61e4d")}` },
+  { n: "Rana", c: "#d3f9d8", g: `<circle cx="15" cy="17" r="7.5" fill="#40c057"/><circle cx="33" cy="17" r="7.5" fill="#40c057"/><ellipse cx="24" cy="30" rx="17" ry="12" fill="#40c057"/>${eye(15, 17, 4.8, 1.6, 0)}${eye(33, 17, 4.8, -1.6, 0)}${ln("M12 30q12 10 24 0", 1.8)}<circle cx="11.5" cy="34" r="2.4" fill="#ff8787" opacity=".6"/><circle cx="36.5" cy="34" r="2.4" fill="#ff8787" opacity=".6"/>` },
+  { n: "Conejo", c: "#e5dbff", g: `<ellipse cx="17" cy="12" rx="4.5" ry="11" transform="rotate(-8 17 12)" fill="#f1f3f5"/><ellipse cx="31" cy="12" rx="4.5" ry="11" transform="rotate(14 31 12)" fill="#f1f3f5"/><ellipse cx="17" cy="12" rx="2" ry="7" transform="rotate(-8 17 12)" fill="#fcc2d7"/><ellipse cx="31" cy="12" rx="2" ry="7" transform="rotate(14 31 12)" fill="#fcc2d7"/><circle cx="24" cy="30" r="13" fill="#f1f3f5"/>${eyes(27.5, 5.5, 3.4, .6, .6)}<path d="M22.3 32.5h3.4l-1.7 2z" fill="#f06595"/>${ln("M20 35q4 2 8 0", 1.3)}<rect x="21.8" y="35.6" width="4.4" height="4.6" rx="1" fill="#fff" stroke="${INK}" stroke-width="1"/>${ln("M24 35.6v4.6", 1)}` },
+  { n: "Búho", c: "#ffe8cc", g: `<path d="M9 12l7 5h16l7-5-1 19a14 14 0 0 1-28 0z" fill="#a0522d"/><circle cx="17.5" cy="25" r="7.5" fill="#ffd8a8"/><circle cx="30.5" cy="25" r="7.5" fill="#ffd8a8"/>${eye(17.5, 25, 5.2, 0, 0)}${eye(30.5, 25, 5.2, 0, 0)}<path d="M22 30h4l-2 5z" fill="#f59f00"/>${ln("M18 38l2 1.5 2-1.5M26 38l2 1.5 2-1.5", 1.2, "#ffd8a8")}` },
+  { n: "Mono", c: "#fff4e6", g: `<circle cx="9.5" cy="26" r="5.5" fill="#8d5524"/><circle cx="38.5" cy="26" r="5.5" fill="#8d5524"/><circle cx="9.5" cy="26" r="3" fill="#f3c99a"/><circle cx="38.5" cy="26" r="3" fill="#f3c99a"/><circle cx="24" cy="25" r="14" fill="#8d5524"/><path d="M24 18.5c-3-3.5-10.5-3-10.5 3.5 0 2.5 1 4 2 5-2 2-3 3.5-3 5.5 0 5 5 7.5 11.5 7.5s11.5-2.5 11.5-7.5c0-2-1-3.5-3-5.5 1-1 2-2.5 2-5 0-6.5-7.5-7-10.5-3.5z" fill="#f3c99a"/>${eyes(23.5, 5, 3.4, .7, -.6)}<circle cx="22.5" cy="29.5" r=".9" fill="${INK}"/><circle cx="25.5" cy="29.5" r=".9" fill="${INK}"/><path d="M18 32.5q6 6 12 0z" fill="#fff" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>` },
+  { n: "León", c: "#fff3bf", g: `${mane}<circle cx="24" cy="25" r="16" fill="#d9480f"/><circle cx="15" cy="15.5" r="3.6" fill="#fcc419"/><circle cx="33" cy="15.5" r="3.6" fill="#fcc419"/><circle cx="24" cy="26" r="12.5" fill="#fcc419"/>${eyes(23.5, 5, 3.2, .7, .4)}<ellipse cx="24" cy="31" rx="5.8" ry="4.2" fill="#fff3bf"/><path d="M21.5 28.3h5l-2.5 2.6z" fill="#7c4a24"/>${ln("M21.5 33q2.5 2 5 0", 1.3)}` },
+  { n: "Vaca", c: "#d8f5a2", g: `<path d="M13 13q-4-6 1-8 0 5 3 7zM35 13q4-6-1-8 0 5-3 7z" fill="#fff" stroke="#adb5bd" stroke-width="1"/><ellipse cx="9" cy="21" rx="5.5" ry="3" fill="#fff" stroke="#adb5bd" stroke-width="1"/><ellipse cx="39" cy="21" rx="5.5" ry="3" fill="#fff" stroke="#adb5bd" stroke-width="1"/><rect x="12" y="11" width="24" height="29" rx="12" fill="#fff"/><path d="M27 11.5c6 .5 9 4.5 9 9.5-4.5-.5-8-3.5-9-9.5z" fill="${INK}"/>${eyes(21, 5.5, 3.4, .9, .5)}<ellipse cx="24" cy="33.5" rx="10.5" ry="6.5" fill="#fcc2d7"/><ellipse cx="20" cy="33.5" rx="1.6" ry="2.3" fill="#a61e4d"/><ellipse cx="28" cy="33.5" rx="1.6" ry="2.3" fill="#a61e4d"/>` },
+  { n: "Ratón", c: "#e7f5ff", g: `<circle cx="11" cy="15" r="8.5" fill="#adb5bd"/><circle cx="37" cy="15" r="8.5" fill="#adb5bd"/><circle cx="11" cy="15" r="5.2" fill="#ffc9c9"/><circle cx="37" cy="15" r="5.2" fill="#ffc9c9"/><ellipse cx="24" cy="29" rx="12" ry="12" fill="#adb5bd"/>${eyes(26.5, 4.6, 3.1, .5, .6)}<circle cx="24" cy="33.5" r="2.1" fill="#f06595"/>${ln("M10 31l9 2M10 36l9-1M38 31l-9 2M38 36l-9-1", 1.1)}` },
+  { n: "Pingüino", c: "#a5d8ff", g: `<circle cx="24" cy="26" r="15.5" fill="#212529"/><path d="M24 19.5c-3-5-12.5-4-12.5 4.5 0 7 5 12.5 12.5 12.5s12.5-5.5 12.5-12.5c0-8.5-9.5-9.5-12.5-4.5z" fill="#fff"/>${eyes(25, 5, 3.4, -.4, .6)}<path d="M20.5 30h7l-3.5 4.2z" fill="#fd7e14"/><circle cx="15" cy="31" r="2" fill="#ff8787" opacity=".6"/><circle cx="33" cy="31" r="2" fill="#ff8787" opacity=".6"/>` },
+  { n: "Pollito", c: "#fff9db", g: `${ln("M23 14q-2-6 1-8M25 14q2-6 6-5", 2.6, "#fab005")}<circle cx="24" cy="27" r="14" fill="#ffd43b"/>${eyes(24, 5.5, 3.6, .9, 0)}<path d="M19.5 30l4.5-2.2 4.5 2.2-4.5 3.4z" fill="#fd7e14"/>${ln("M19.5 30h9", 1, "#c2410c")}<circle cx="14.5" cy="31" r="2.3" fill="#ff8787" opacity=".7"/><circle cx="33.5" cy="31" r="2.3" fill="#ff8787" opacity=".7"/>` }
 ];
 const av = (i, s = 30) => { const a = AV[(+i || 0) % AV.length]; return `<span class="av" style="width:${s}px;height:${s}px;background:${a.c};color:${a.c}"><svg viewBox="0 0 48 48" aria-hidden="true">${a.g}</svg></span>` };
 const avOf = id => (H.G?.roster?.[id]?.a) ?? H.room.players?.[id]?.a ?? 0;
@@ -203,6 +208,9 @@ function close(fn, delay = 600) { if (H.closing) return; H.closing = true; setTi
 
 function onRoom() {
   const G = H.G; if (!G) return;
+  const again = H.room.cmd?.again || 0;
+  if (G.phase === "end" && again > (H.againSeen || 0)) { H.againSeen = again; return startGame() }
+  if (again > (H.againSeen || 0)) H.againSeen = again;
   const players = H.room.players || {};
   if (G.phase !== "lobby") {
     let added = false;
@@ -210,9 +218,10 @@ function onRoom() {
     if (added) publish();
   }
   const rnd = G.round, all = ids();
-  if (G.phase === "q") { const a = H.room.ans?.[rnd] || {}; if (all.length && all.every(id => a[id] != null)) close(judge) }
-  if (G.phase === "vote") { const v = H.room.votes?.[rnd] || {}; if (G.doubts.every(d => d.v.every(id => v[d.pid]?.[id] != null))) close(resolve, 400) }
-  if (G.phase === "reveal") { const r = H.room.ready?.[rnd] || {}; if (all.length && all.every(id => r[id])) close(next, 300) }
+  const al = aliveIds();
+  if (G.phase === "q") { const a = H.room.ans?.[rnd] || {}; if (al.length && al.every(id => a[id] != null)) close(judge) }
+  if (G.phase === "vote") { const v = H.room.votes?.[rnd] || {}; if (G.doubts.every(d => { const need = d.v.filter(id => al.includes(id)); return (need.length ? need : d.v).every(id => v[d.pid]?.[id] != null) })) close(resolve, 400) }
+  if (G.phase === "reveal") { const r = H.room.ready?.[rnd] || {}; if (al.length && al.every(id => r[id])) close(next, 300) }
   renderScreen(false);
 }
 function tick() {
@@ -356,11 +365,30 @@ function next() {
 }
 function startFinal() {
   const G = H.G; G.final = true; G.pending = false; G.fround = 0;
-  aliveIds().forEach(id => roster()[id].l = FINAL_LIVES);
   sfx.final(); phase("final", T_FINAL);
 }
 function endGame() { sfx.win(); phase("end", 0) }
 
+// ---------- ruleta (pantalla y móvil) ----------
+function wheelHTML() {
+  const n = QD.themes.length, cx = 200, r = 190;
+  const sl = QD.themes.map((t, i) => {
+    const a0 = (i * 360 / n - 90) * Math.PI / 180, a1 = ((i + 1) * 360 / n - 90) * Math.PI / 180, am = (a0 + a1) / 2;
+    const x0 = cx + r * Math.cos(a0), y0 = cx + r * Math.sin(a0), x1 = cx + r * Math.cos(a1), y1 = cx + r * Math.sin(a1);
+    const ix = cx + 120 * Math.cos(am) - 36, iy = cx + 120 * Math.sin(am) - 36;
+    return `<path d="M${cx} ${cx}L${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}z" fill="${t.c}" stroke="#fff6e8" stroke-width="6"/><svg x="${ix}" y="${iy}" width="72" height="72" viewBox="0 0 64 64">${GLYPH[t.k]}</svg>`;
+  }).join("");
+  return `<div class="wheelwrap"><svg id="wheel" viewBox="0 0 400 400">${sl}<circle cx="200" cy="200" r="34" fill="#fff6e8"/><circle cx="200" cy="200" r="14" fill="#1d1412"/></svg><div class="pointer"></div></div>`;
+}
+function spinWheel(deg, nameDelay) {
+  requestAnimationFrame(() => requestAnimationFrame(() => { const w = $("#wheel"); if (w) w.style.transform = `rotate(${deg}deg)` }));
+  setTimeout(() => $("#tname")?.classList.remove("hide"), nameDelay);
+}
+// ---------- marcador de vidas (todos los jugadores) ----------
+function boardHTML(roster, final) {
+  const list = Object.entries(roster || {}).sort((a, b) => (b[1].l || 0) - (a[1].l || 0));
+  return `<div class="board">${list.map(([id, p]) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}">${av(p.a, 30)}<span class="bn">${esc(p.n)}</span>${out ? `<span class="bx">Eliminado</span>` : hearts(p.l, final ? FINAL_LIVES : LIVES)}</div>` }).join("")}</div>`;
+}
 // ---------- vistas de la pantalla ----------
 function screenBar() {
   const G = H.G, n = G ? aliveIds().length : 0;
@@ -389,22 +417,14 @@ const SV = {
       <div class="row" style="margin-top:26px;justify-content:space-between">
         <div><div style="font-weight:800;margin-bottom:6px">Preguntas por temática</div><div class="step"><button class="sm" data-per="-1" aria-label="Menos">−</button><b>${H.G.perTheme}</b><button class="sm" data-per="1" aria-label="Más">+</button></div></div>
         <button class="go" id="start">Empezar partida</button></div>
-      <p class="muted tiny" style="margin:14px 0 0">3 vidas · 20 s por pregunta · coincidir o fallar quita una vida · los dos últimos juegan la FINAL con 2 vidas.</p></div></div>`;
+      <p class="muted tiny" style="margin:14px 0 0">3 vidas · 20 s por pregunta · coincidir o fallar quita una vida · los dos últimos juegan la FINAL con las vidas que les queden.</p></div></div>`;
   },
   lobbyLive() {
     const ps = vals(H.room.players);
     return ps.length ? `<div class="chips">${ps.map(p => `<span class="chip">${av(p.a, 34)}${esc(p.n)}</span>`).join("")}</div><p class="muted" style="margin:10px 0 0">${ps.length} jugador${ps.length > 1 ? "es" : ""}${ps.length < 2 ? " · hacen falta al menos 2" : ""}</p>` : `<p class="muted">Esperando a que entren los jugadores…</p>`;
   },
   spin() {
-    const n = QD.themes.length, cx = 200, r = 190;
-    const sl = QD.themes.map((t, i) => {
-      const a0 = (i * 360 / n - 90) * Math.PI / 180, a1 = ((i + 1) * 360 / n - 90) * Math.PI / 180, am = (a0 + a1) / 2;
-      const x0 = cx + r * Math.cos(a0), y0 = cx + r * Math.sin(a0), x1 = cx + r * Math.cos(a1), y1 = cx + r * Math.sin(a1);
-      const ix = cx + 120 * Math.cos(am) - 36, iy = cx + 120 * Math.sin(am) - 36;
-      return `<path d="M${cx} ${cx}L${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}z" fill="${t.c}" stroke="#fff6e8" stroke-width="6"/><svg x="${ix}" y="${iy}" width="72" height="72" viewBox="0 0 64 64">${GLYPH[t.k]}</svg>`;
-    }).join("");
-    return `<div class="center"><div class="wheelwrap"><svg id="wheel" viewBox="0 0 400 400">${sl}<circle cx="200" cy="200" r="34" fill="#fff6e8"/><circle cx="200" cy="200" r="14" fill="#1d1412"/></svg><div class="pointer"></div></div>
-      <h1 id="tname" class="themename hide">${esc(THEMES[H.G.theme].n)}</h1></div>`;
+    return `<div class="center">${wheelHTML()}<h1 id="tname" class="themename hide">${esc(THEMES[H.G.theme].n)}</h1></div>`;
   },
   q() {
     const G = H.G, n = aliveIds().length, rk = Math.min(1, n / G.q.p);
@@ -434,15 +454,15 @@ const SV = {
     }).join("");
     const ghosts = gh.length ? `<div class="ghosts"><span class="tiny" style="font-weight:800">En segundo plano:</span>${gh.map(id => { const r = res[id]; return `<span class="gh">${av(avOf(id), 18)} ${esc(nameOf(id))}: ${r.a ? esc(r.a) : "—"} ${r.would ? "✓" : "✗"}</span>` }).join("")}</div>` : "";
     return `${G.msg ? `<div class="msg">${esc(G.msg)}</div>` : ""}<div class="panel" style="margin-bottom:16px;padding:18px 24px">${qHead()}<h2 style="font-size:clamp(24px,3vw,38px)">${esc(G.q.t)}</h2></div>
-      <div class="cards">${cards}</div>${ghosts}<div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
+      <div class="cards">${cards}</div>${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), G.final)}<div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
   },
   revealLive() {
-    const r = H.room.ready?.[H.G.round] || {}; return `Listos ${ids().filter(id => r[id]).length} de ${ids().length}`;
+    const r = H.room.ready?.[H.G.round] || {}, al = aliveIds(); return `Listos ${al.filter(id => r[id]).length} de ${al.length}`;
   },
   final() {
     const al = aliveIds();
-    return `<div class="final"><h1>FINAL</h1><div class="vs"><span class="vsp">${av(avOf(al[0]), 96)}${esc(nameOf(al[0]))}</span><i>contra</i><span class="vsp">${av(avOf(al[1]), 96)}${esc(nameOf(al[1]))}</span></div>
-      <p style="font-size:22px;margin-top:22px">2 vidas cada uno. Ya no importa coincidir: solo pierde vida quien falle.<br>Las preguntas serán cada vez más difíciles.</p></div>`;
+    return `<div class="final"><h1>FINAL</h1><div class="vs"><span class="vsp">${av(avOf(al[0]), 96)}${esc(nameOf(al[0]))}${hearts(roster()[al[0]].l, LIVES)}</span><i>contra</i><span class="vsp">${av(avOf(al[1]), 96)}${esc(nameOf(al[1]))}${hearts(roster()[al[1]].l, LIVES)}</span></div>
+      <p style="font-size:22px;margin-top:22px">Cada uno sigue con sus vidas. Ya no importa coincidir: solo pierde vida quien falle.<br>Las preguntas serán cada vez más difíciles.</p></div>`;
   },
   end() {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
@@ -463,7 +483,7 @@ function renderScreen(full) {
     screenBar();
     app.innerHTML = SV[G.phase]();
     if (G.phase === "lobby") { const el = $("#qr"); if (el && window.QRCode) new QRCode(el, { text: location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : ""), width: 220, height: 220 }); else if (el) el.remove() }
-    if (G.phase === "spin") { sfx.spin(); requestAnimationFrame(() => requestAnimationFrame(() => { const w = $("#wheel"); if (w) w.style.transform = `rotate(${G.spinTo}deg)` })); setTimeout(() => $("#tname")?.classList.remove("hide"), 4800) }
+    if (G.phase === "spin") { sfx.spin(); spinWheel(G.spinTo, 4800) }
     if (G.phase === "reveal") ids().forEach((_, i) => setTimeout(sfx.flip, i * 120));
     if (G.phase === "end") confetti(true); else confetti(false);
   }
@@ -553,15 +573,16 @@ function renderPhone(force) {
   if (keep != null && $("#ai")) $("#ai").value = keep;
   if ($("#ai") && document.activeElement !== $("#ai")) $("#ai").focus();
   const snd = P.sounded[key] ? null : (P.sounded[key] = 1, s.phase);
+  if (s.phase === "spin") { if (snd) sfx.spin(); spinWheel(s.spinTo, Math.max(0, P.recv + s.t - 800 - Date.now())) }
   if (snd === "q") sfx.q(); if (snd === "final") sfx.final(); if (snd === "vote" && s.doubts?.some(d => d.v.includes(P.pid))) sfx.vote();
   if (snd === "reveal" && me) { const r = s.res?.[P.pid]; setTimeout(() => r?.ghost ? (r.would ? sfx.ok() : sfx.lose()) : r?.lost && !r.saved ? (me.l <= 0 ? sfx.out() : sfx.lose()) : sfx.ok(), 500) }
-  if (snd === "end" && s.winner === P.pid) { sfx.win(); confetti(true) } else if (s.phase !== "end") confetti(false);
+  if (s.phase === "end") { if (snd) sfx.win(); confetti(true) } else confetti(false);
 }
 function phoneLive() { return "" }
 const PV = {
   lobby: () => `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Mira la pantalla grande. La partida empieza en cuanto alguien pulse «Empezar».</p></div>`,
-  spin: s => `<div class="panel center"><p class="muted" style="font-weight:800;margin:0">La ruleta elige temática…</p><div style="margin:18px auto">${tile(s.theme, 110)}</div><div class="state">${esc(THEMES[s.theme].n)}</div></div>`,
-  final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! 2 vidas. Ya no importa coincidir: solo pierdes vida si fallas." : "Eres jurado: votarás las respuestas dudosas de los finalistas."}</p></div>`,
+  spin: s => `<div class="center pwheel">${wheelHTML()}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
+  final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Ya no importa coincidir: solo pierdes vida si fallas." : "Eres jurado: votarás las respuestas dudosas de los finalistas."}</p></div>`,
   q: (s, me) => {
     const mine = P.sent[rk(s)];
     const head = `<div class="panel"><div class="row" style="gap:10px;margin-bottom:10px">${tile(s.q.theme, 40)}<b>${esc(THEMES[s.q.theme].n)}</b></div><h1 class="phq">${esc(s.q.t)}</h1><div class="timer"><i id="tbar"></i></div>`;
@@ -588,11 +609,12 @@ const PV = {
     const rd = P.ready[rk(s)];
     return `<div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>
       <button class="go" id="ready" style="width:100%;margin-top:16px" ${rd ? "disabled" : ""}>${rd ? "Esperando a los demás…" : "Listo"}</button>
-      <p class="muted center tiny" style="color:#fff;opacity:.8">La siguiente pregunta sale cuando todos estéis listos o en <span id="tnum">12</span> s.</p>`;
+      <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">12</span> s.</p>
+      <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, s.final)}</div>`;
   },
-  end: (s, me) => s.winner === P.pid
-    ? `<div class="win">${TROPHY}<div class="winav">${av(P.av, 90)}</div><h1 style="font-size:64px">¡Has ganado!</h1></div>`
-    : `<div class="panel center"><div class="state">Gana ${esc(s.roster[s.winner]?.n || "")}</div><p class="muted">${me?.gs ? `Superaste ${me.gs} rondas en segundo plano.` : "¡La próxima es tuya!"}</p></div>`
+  end: (s, me) => { const w = s.roster?.[s.winner] || {}, mine = s.winner === P.pid;
+    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p>${mine ? "Has pensado distinto a todos." : me?.gs ? `Gana la partida. Tú superaste ${me.gs} rondas en segundo plano.` : "¡Gana la partida!"}</p>
+      <button class="go" id="pagain" style="width:100%;margin-top:18px">Jugar otra vez</button></div>` }
 };
 
 // ================= INICIO =================
@@ -604,7 +626,7 @@ function home(msg) {
     <form class="panel" id="jf"><h2>Unirme a una partida</h2>
       <label for="jc" style="font-weight:800">Código de la sala</label><input id="jc" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800">
       <label for="jn" style="font-weight:800">Tu nombre</label><input id="jn" type="text" maxlength="16" autocomplete="off" value="${esc(ls.get("nc.name", ""))}" placeholder="Cómo te verán los demás">
-      <div style="font-weight:800">Tu icono</div><div class="avpick" role="radiogroup" aria-label="Tu icono">${AV.map((_, i) => `<button type="button" role="radio" aria-checked="${i === P.av}" aria-label="Icono ${i + 1}" data-av="${i}">${av(i, 44)}</button>`).join("")}</div>
+      <div style="font-weight:800">Tu icono</div><div class="avpick" role="radiogroup" aria-label="Tu icono">${AV.map((_, i) => `<button type="button" role="radio" aria-checked="${i === P.av}" aria-label="${AV[i].n}" data-av="${i}">${av(i, 44)}</button>`).join("")}</div>
       <p class="err" id="jerr">${esc(msg || "")}</p><button class="go">Entrar</button></form>
     ${code ? "" : `<div class="panel"><h2>Crear sala</h2><p class="muted" style="margin:0">Abre esto en el ordenador o la tele que hará de pantalla grande. Mostrará el código y un QR para que entren los demás.</p><div class="grow"></div><button class="go" id="create">Crear sala en esta pantalla</button></div>`}
   </div>`;
@@ -629,6 +651,7 @@ document.addEventListener("click", e => {
   if (b.id === "start") return startGame();
   if (b.dataset.per) { H.G.perTheme = Math.max(1, Math.min(8, H.G.perTheme + +b.dataset.per)); ls.set("nc.per", H.G.perTheme); publish(); return renderScreen(true) }
   if (b.id === "again") return startGame();
+  if (b.id === "pagain" && P.code) { b.disabled = true; b.textContent = "¡Vamos!"; return net.set(PR("cmd/again"), Date.now()) }
   if (b.id === "lobby") { H.G.phase = "lobby"; H.G.roster = {}; return phase("lobby", 0) }
   if (b.dataset.v && P.s) { const s = P.s; P.voted[rk(s) + ":" + b.dataset.p] = +b.dataset.v; net.set(PR(`votes/${s.round}/${b.dataset.p}/${P.pid}`), +b.dataset.v); return renderPhone(true) }
   if (b.id === "ready" && P.s) { P.ready[rk(P.s)] = 1; net.set(PR(`ready/${P.s.round}/${P.pid}`), 1); return renderPhone(true) }
