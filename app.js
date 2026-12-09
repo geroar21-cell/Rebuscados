@@ -1,4 +1,4 @@
-// No Coincidas — juego multijugador.
+// Rebuscados — juego multijugador.
 // La PANTALLA (ordenador/TV) es el motor de la partida: lee respuestas, decide y publica el estado.
 // Los MÓVILES solo escriben su nombre, su respuesta, sus votos y "listo".
 const $ = s => document.querySelector(s);
@@ -178,15 +178,18 @@ function mockNet() {
 let net = null;
 
 // ================= PANTALLA (motor) =================
-const H = { code: null, room: {}, G: null, q: null, closing: false, used: new Set(ls.get("nc.used", [])), bag: [], lastSec: -1, renderedSeq: -1 };
+const H = { headless: false, viewer: false, code: null, room: {}, G: null, q: null, closing: false, used: new Set(ls.get("nc.used", [])), bag: [], lastSec: -1, renderedSeq: -1 };
 const R = p => `rooms/${H.code}/${p}`;
+const hs = new Proxy({}, { get: (_, k) => (...a) => H.headless ? 0 : sfx[k](...a) });
 const roster = () => H.G.roster || {};
 const ids = () => Object.keys(roster());
 const aliveIds = () => ids().filter(id => roster()[id].l > 0);
 const nameOf = id => roster()[id]?.n || H.room.players?.[id]?.n || "?";
 
-async function createRoom() {
+async function createRoom(play) {
   unlock();
+  let name = "";
+  if (play) { name = ($("#jn")?.value || "").trim(); if (!name) { const e = $("#cerr"); if (e) e.textContent = "Escribe tu nombre arriba."; return } }
   const L = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   let code;
   for (let i = 0; i < 6; i++) { code = Array.from({ length: 4 }, () => L[Math.random() * L.length | 0]).join(""); const m = await net.get(`rooms/${code}/meta`); if (!m || Date.now() - m.created > 6 * 3600e3) break }
@@ -196,7 +199,29 @@ async function createRoom() {
   await publish();
   net.on(`rooms/${code}`, r => { H.room = r || {}; onRoom() });
   setInterval(tick, 200);
+  if (play) { H.headless = true; P.host = true; keepAwake(); return join(code, name) }
   renderScreen(true);
+}
+// el móvil del anfitrión no debe apagarse: dirige la partida
+let WL = null;
+async function keepAwake() { try { WL = await navigator.wakeLock?.request("screen") } catch (e) { } }
+document.addEventListener("visibilitychange", () => { if (H.headless && document.visibilityState === "visible") keepAwake() });
+// pantalla grande opcional: solo mira la partida
+function watch(code) {
+  code = (code || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  if (code.length !== 4) { const e = $("#jerr"); if (e) e.textContent = "Escribe el código de la sala."; return }
+  unlock();
+  H.code = code; H.viewer = true;
+  net.on(`rooms/${code}`, r => {
+    H.room = r || {}; const s = H.room.state; if (!s) { app.innerHTML = `<div class="panel center"><div class="state">No existe esa sala</div></div>`; return }
+    const old = H.G;
+    if (!old || old.seq !== s.seq) {
+      H.G = { ...s, dl: s.t ? Date.now() + s.t : 0 };
+      if (old && old.phase !== s.phase) ({ q: () => sfx.q(), vote: () => s.doubts?.length && sfx.vote(), final: () => sfx.final(), end: () => sfx.win(), reveal: () => setTimeout(() => sfx.ok(), 900) })[s.phase]?.();
+    } else H.G = { ...s, dl: old.dl };
+    renderScreen(false);
+  });
+  setInterval(tick, 200);
 }
 async function publish() {
   const G = H.G, s = { ...G, t: G.dl ? Math.max(0, G.dl - Date.now()) : 0 };
@@ -222,16 +247,18 @@ function onRoom() {
   if (G.phase === "q") { const a = H.room.ans?.[rnd] || {}; if (al.length && al.every(id => a[id] != null)) close(judge) }
   if (G.phase === "vote") { const v = H.room.votes?.[rnd] || {}; if (G.doubts.every(d => { const need = d.v.filter(id => al.includes(id)); return (need.length ? need : d.v).every(id => v[d.pid]?.[id] != null) })) close(resolve, 400) }
   if (G.phase === "reveal") { const r = H.room.ready?.[rnd] || {}; if (al.length && al.every(id => r[id])) close(next, 300) }
+  if (H.headless && G.phase === "lobby" && P.s) renderPhone(true);
   renderScreen(false);
 }
 function tick() {
   const G = H.G; if (!G || !G.dl) return;
   const left = G.dl - Date.now(), sec = Math.ceil(left / 1000);
+  if (H.headless) { if (left <= 0 && !H.closing) { H.closing = true; ({ spin: ask, q: judge, vote: resolve, reveal: next, final: ask })[G.phase]?.() } return }
   const bar = $("#tbar"), num = $("#tnum");
   if (bar) bar.style.transform = `scaleX(${Math.max(0, left / (G.phase === "vote" ? T_VOTE : G.phase === "reveal" ? T_REVEAL : T_ANSWER))})`;
   if (num) num.textContent = Math.max(0, sec);
-  if (G.phase === "q" && sec <= 5 && sec > 0 && sec !== H.lastSec) { H.lastSec = sec; sfx.tick() }
-  if (left <= 0 && !H.closing) {
+  if (G.phase === "q" && sec <= 5 && sec > 0 && sec !== H.lastSec) { H.lastSec = sec; hs.tick() }
+  if (!H.viewer && left <= 0 && !H.closing) {
     H.closing = true;
     ({ spin: ask, q: judge, vote: resolve, reveal: next, final: ask })[G.phase]?.();
   }
@@ -241,7 +268,7 @@ function startGame() {
   const players = H.room.players || {}, G = H.G;
   const list = Object.entries(players);
   if (list.length < 2) return;
-  unlock(); sfx.q();
+  unlock(); hs.q();
   G.roster = {}; list.forEach(([id, p]) => G.roster[id] = { n: p.n, a: p.a || 0, l: LIVES, gs: 0 });
   G.gid = uid();
   Object.assign(G, { round: 0, final: false, fround: 0, winner: null, pending: false, msg: "", res: null, doubts: [], block: 0 });
@@ -277,7 +304,7 @@ function ask() {
   G.round++; if (G.final) G.fround++;
   G.q = { id: q.id, t: q.t, p: q.p, theme: G.final ? "fin" : G.theme, lvl: q.lvl };
   G.res = null; G.doubts = []; G.msg = "";
-  sfx.q();
+  hs.q();
   phase("q", T_ANSWER);
 }
 function judge() {
@@ -300,7 +327,7 @@ function judge() {
   });
   ids().filter(id => !alive.includes(id) && res[id].st === "doubt").forEach(id => res[id].st = "unk");
   G.doubts = doubts;
-  if (doubts.some(d => d.v.length)) { sfx.vote(); phase("vote", T_VOTE) }
+  if (doubts.some(d => d.v.length)) { hs.vote(); phase("vote", T_VOTE) }
   else { settle(doubts.map(d => [d, "bad"])); reveal() }
 }
 function settle(list) {
@@ -354,7 +381,7 @@ function reveal() {
   G.msg = msgs.join(" ");
   G.block++;
   phase("reveal", T_REVEAL);
-  setTimeout(() => { lost.length ? (alive.some(id => roster()[id].l <= 0) ? sfx.out() : sfx.lose()) : sfx.ok() }, 900);
+  setTimeout(() => { lost.length ? (alive.some(id => roster()[id].l <= 0) ? hs.out() : hs.lose()) : hs.ok() }, 900);
 }
 function next() {
   const G = H.G;
@@ -365,10 +392,10 @@ function next() {
 }
 function startFinal() {
   const G = H.G; G.final = true; G.pending = false; G.fround = 0;
-  sfx.final(); phase("final", T_FINAL);
+  hs.final(); phase("final", T_FINAL);
 }
 const QUOTES = ["El esfuerzo trae su recompensa a los más tenaces.", "Los grandes no siguen el camino: lo abren.", "Donde todos ven lo mismo, el campeón ve otra cosa.", "La gloria es de quien se atreve a pensar distinto.", "Ni la presión ni la duda pudieron contigo.", "Hoy la mente más afilada se lleva la corona.", "Las leyendas no se rinden: se rebuscan.", "Solo uno resiste hasta el final. Hoy, ese eres tú.", "La victoria pertenece a quien nunca deja de buscar."];
-function endGame() { H.G.quote = QUOTES[Math.floor(Math.random() * QUOTES.length)]; sfx.win(); phase("end", 0) }
+function endGame() { H.G.quote = QUOTES[Math.floor(Math.random() * QUOTES.length)]; hs.win(); phase("end", 0) }
 
 // ---------- ruleta (pantalla y móvil) ----------
 function wheelHTML() {
@@ -415,9 +442,9 @@ const SV = {
       <div id="qr"></div><div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div>
       <div class="muted" style="font-weight:800">o escribe el código</div><div class="code">${esc(H.code)}</div></div>
       <div class="panel"><h2 style="font-size:34px;margin-bottom:14px">Jugadores</h2><div id="live"></div>
-      <div class="row" style="margin-top:26px;justify-content:space-between">
+      ${H.viewer ? `<p class="muted" style="margin-top:22px;font-weight:800">La partida empieza cuando el anfitrión pulse «Empezar».</p>` : `<div class="row" style="margin-top:26px;justify-content:space-between">
         <div><div style="font-weight:800;margin-bottom:6px">Preguntas por temática</div><div class="step"><button class="sm" data-per="-1" aria-label="Menos">−</button><b>${H.G.perTheme}</b><button class="sm" data-per="1" aria-label="Más">+</button></div></div>
-        <button class="go" id="start">Empezar partida</button></div>
+        <button class="go" id="start">Empezar partida</button></div>`}
       <p class="muted tiny" style="margin:14px 0 0">3 vidas · 20 s por pregunta · coincidir o fallar quita una vida · los dos últimos juegan la FINAL con las vidas que les queden.</p></div></div>`;
   },
   lobbyLive() {
@@ -437,7 +464,7 @@ const SV = {
   vote() {
     const G = H.G;
     return `<div class="panel">${qHead()}<h1 class="bigq" style="font-size:clamp(30px,4vw,52px)">${esc(G.q.t)}</h1>
-      <p style="font-size:22px;font-weight:800;margin:18px 0 12px">¿Valen estas respuestas? Votad en el móvil.</p><p class="muted" style="margin:-6px 0 10px">Solo vale si gana el Sí.</p><div id="live"></div>
+      <p style="font-size:22px;font-weight:800;margin:18px 0 12px">¿Valen estas respuestas?</p><p class="muted" style="margin:-6px 0 10px">Solo vale si gana el Sí.</p><div id="live"></div>
       <div class="timer"><i id="tbar"></i></div></div>`;
   },
   voteLive() {
@@ -469,7 +496,7 @@ const SV = {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
     const bs = best && roster()[best].gs ? `<p class="tiny" style="font-size:17px;margin-top:6px">Mejor en segundo plano: ${esc(nameOf(best))} (${roster()[best].gs} rondas superadas)</p>` : "";
     return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${bs}
-      <div class="row" style="justify-content:center;margin-top:26px"><button class="go" id="again">Jugar otra vez</button><button class="ghost" id="lobby" style="color:#fff">Volver a la sala</button></div></div>`;
+      <div class="row" style="justify-content:center;margin-top:26px"><button class="go" id="again">Jugar otra vez</button>${H.viewer ? "" : `<button class="ghost" id="lobby" style="color:#fff">Volver a la sala</button>`}</div></div>`;
   }
 };
 const TROPHY = `<svg class="trophy" viewBox="0 0 200 220" aria-hidden="true"><defs><linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#b8860b"/><stop offset=".45" stop-color="#ffe27a"/><stop offset=".6" stop-color="#ffd23f"/><stop offset="1" stop-color="#a86f00"/></linearGradient></defs>
@@ -477,7 +504,7 @@ const TROPHY = `<svg class="trophy" viewBox="0 0 200 220" aria-hidden="true"><de
 <rect x="88" y="116" width="24" height="34" fill="url(#gold)"/><path d="M60 150h80l10 30H50z" fill="url(#gold)"/><rect x="40" y="180" width="120" height="22" rx="6" fill="#3a2a1a"/></svg>`;
 
 function renderScreen(full) {
-  const G = H.G; if (!G) return;
+  const G = H.G; if (!G || H.headless) return;
   document.body.classList.toggle("night", G.phase === "final" || G.phase === "end" || (G.final && G.phase !== "lobby"));
   if (full || H.renderedSeq !== G.seq) {
     H.renderedSeq = G.seq;
@@ -578,10 +605,21 @@ function renderPhone(force) {
   if (snd === "q") sfx.q(); if (snd === "final") sfx.final(); if (snd === "vote" && s.doubts?.some(d => d.v.includes(P.pid))) sfx.vote();
   if (snd === "reveal" && me) { const r = s.res?.[P.pid]; setTimeout(() => r?.ghost ? (r.would ? sfx.ok() : sfx.lose()) : r?.lost && !r.saved ? (me.l <= 0 ? sfx.out() : sfx.lose()) : sfx.ok(), 500) }
   if (s.phase === "end") { if (snd) sfx.win(); confetti(true) } else confetti(false);
+  const qr = $("#qr"); if (qr && s.phase === "lobby") { if (window.QRCode) new QRCode(qr, { text: location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : ""), width: 170, height: 170 }); else qr.remove() }
 }
 function phoneLive() { return "" }
+function hostLobby() {
+  const base = location.origin + location.pathname, mk = MOCK ? "&mock" : "";
+  const ps = vals(H.room.players);
+  return `<div class="panel center"><div class="muted" style="font-weight:800">Código de la sala</div><div class="code" style="font-size:56px">${esc(H.code)}</div>
+    <div id="qr" style="display:flex;justify-content:center;margin:8px 0"></div><div class="url tiny">${esc((base + "?sala=" + H.code).replace(/^https?:\/\//, ""))}</div></div>
+    <div class="panel"><h2>Jugadores</h2>${ps.length ? `<div class="chips">${ps.map(p => `<span class="chip">${av(p.a, 30)}${esc(p.n)}</span>`).join("")}</div>` : ""}
+    <button class="go" id="start" style="width:100%;margin-top:16px" ${ps.length < 2 ? "disabled" : ""}>${ps.length < 2 ? "Hacen falta 2 jugadores" : "Empezar partida"}</button>
+    <p class="muted tiny" style="margin:12px 0 0">Deja esta pantalla abierta: tu móvil dirige la partida.</p>
+    <p class="muted tiny" style="margin:6px 0 0">¿Tele u ordenador? Abre <b>${esc((base + "?ver=" + H.code).replace(/^https?:\/\//, ""))}</b>${mk ? "&amp;mock" : ""}</p></div>`;
+}
 const PV = {
-  lobby: () => `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Mira la pantalla grande. La partida empieza en cuanto alguien pulse «Empezar».</p></div>`,
+  lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div>`,
   spin: s => `<div class="center pwheel">${wheelHTML()}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
   final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Ya no importa coincidir: solo pierdes vida si fallas." : "Sigues jugando en segundo plano."}</p></div>`,
   q: (s, me) => {
@@ -622,14 +660,14 @@ const PV = {
 function home(msg) {
   const code = (params.get("sala") || "").toUpperCase();
   barR.innerHTML = "";
-  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga. Cada uno juega desde su móvil.</p></div>
+  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga.</p></div>
   <div class="home">
     <form class="panel" id="jf"><h2>Unirme a una partida</h2>
       <label for="jc" style="font-weight:800">Código de la sala</label><input id="jc" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800">
       <label for="jn" style="font-weight:800">Tu nombre</label><input id="jn" type="text" maxlength="16" autocomplete="off" value="${esc(ls.get("nc.name", ""))}" placeholder="Cómo te verán los demás">
       <div style="font-weight:800">Tu icono</div><div class="avpick" role="radiogroup" aria-label="Tu icono">${AV.map((_, i) => `<button type="button" role="radio" aria-checked="${i === P.av}" aria-label="${AV[i].n}" data-av="${i}">${av(i, 44)}</button>`).join("")}</div>
-      <p class="err" id="jerr">${esc(msg || "")}</p><button class="go">Entrar</button></form>
-    ${code ? "" : `<div class="panel"><h2>Crear sala</h2><p class="muted" style="margin:0">Abre esto en el ordenador o la tele que hará de pantalla grande. Mostrará el código y un QR para que entren los demás.</p><div class="grow"></div><button class="go" id="create">Crear sala en esta pantalla</button></div>`}
+      <p class="err" id="jerr">${esc(msg || "")}</p><button class="go">Entrar</button><button type="button" class="ghost" id="watch" style="margin-top:8px">Ver en pantalla grande</button></form>
+    ${code ? "" : `<div class="panel"><h2>Crear sala</h2><p class="err" id="cerr"></p><button class="go" id="createplay" style="width:100%">Crear y jugar</button><button class="ghost" id="create" style="width:100%;margin-top:10px">Crear sin jugar (pantalla grande)</button></div>`}
   </div>`;
   if (code) $("#jn").focus();
 }
@@ -648,10 +686,12 @@ document.addEventListener("click", e => {
   unlock();
   if (b.id === "snd") { SND.on = !SND.on; ls.set("nc.snd", SND.on); b.outerHTML = soundBtn(); if (SND.on) sfx.ok(); return }
   if (b.dataset.av) { P.av = +b.dataset.av; ls.set("nc.av", P.av); document.querySelectorAll(".avpick button").forEach(x => x.setAttribute("aria-checked", x === b)); return }
-  if (b.id === "create") return createRoom();
+  if (b.id === "create") return createRoom(false);
+  if (b.id === "createplay") return createRoom(true);
+  if (b.id === "watch") return watch($("#jc").value);
   if (b.id === "start") return startGame();
   if (b.dataset.per) { H.G.perTheme = Math.max(1, Math.min(8, H.G.perTheme + +b.dataset.per)); ls.set("nc.per", H.G.perTheme); publish(); return renderScreen(true) }
-  if (b.id === "again") return startGame();
+  if (b.id === "again") { if (H.viewer) { b.disabled = true; return net.set(R("cmd/again"), Date.now()) } return startGame() }
   if (b.id === "pagain" && P.code) { b.disabled = true; b.textContent = "¡Vamos!"; return net.set(PR("cmd/again"), Date.now()) }
   if (b.id === "lobby") { H.G.phase = "lobby"; H.G.roster = {}; return phase("lobby", 0) }
   if (b.dataset.v && P.s) { const s = P.s; P.voted[rk(s) + ":" + b.dataset.p] = +b.dataset.v; net.set(PR(`votes/${s.round}/${b.dataset.p}/${P.pid}`), +b.dataset.v); return renderPhone(true) }
@@ -663,5 +703,6 @@ document.addEventListener("click", e => {
     app.innerHTML = `<div class="panel"><h2>Falta conectar la base de datos</h2><p>Pega la configuración de Firebase en <b>firebase-config.js</b>. Para probar sin Firebase en un mismo navegador, añade <b>?mock</b> a la dirección.</p></div>`;
     return;
   }
+  const ver = params.get("ver"); if (ver) return watch(ver);
   home();
 })();
