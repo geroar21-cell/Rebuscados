@@ -199,8 +199,30 @@ async function createRoom(play) {
   await publish();
   net.on(`rooms/${code}`, r => { H.room = r || {}; onRoom() });
   setInterval(tick, 200);
+  ls.set("nc.host", { code, play: !!play, name, t: Date.now() });
   if (play) { H.headless = true; P.host = true; keepAwake(); return join(code, name) }
   renderScreen(true);
+}
+// si se recarga la página, el motor retoma la partida desde la base de datos
+async function resumeRoom(saved) {
+  const { code, play, name } = saved;
+  const st = await net.get(`rooms/${code}/state`);
+  if (!st) { ls.set("nc.host", null); return home() }
+  H.code = code;
+  H.G = { ...st, roster: st.roster || {}, doubts: st.doubts || [], dl: st.t ? Date.now() + st.t : 0 }; delete H.G.t;
+  H.q = H.G.q ? QBYID[H.G.q.id] : null;
+  const room = await net.get(`rooms/${code}`) || {};
+  H.room = room; H.againSeen = room.cmd?.again || 0;
+  net.on(`rooms/${code}`, r => { H.room = r || {}; onRoom() });
+  setInterval(tick, 200);
+  await publish();
+  if (play) { H.headless = true; P.host = true; keepAwake(); home(); return join(code, name) }
+  renderScreen(true);
+}
+function leave() {
+  if (!confirm(H.code && !H.viewer ? "Si sales, la partida se detiene para todos. ¿Salir?" : "¿Salir de la partida?")) return;
+  ls.set("nc.host", null); ls.set("nc.cur", null);
+  location.href = location.pathname + (MOCK ? "?mock" : "");
 }
 // el móvil del anfitrión no debe apagarse: dirige la partida
 let WL = null;
@@ -286,7 +308,7 @@ function spin() {
 function pickQ() {
   const G = H.G;
   if (G.final) {
-    const lvl = Math.min(3, 1 + Math.floor(G.fround / 2));
+    const lvl = Math.min(3, 1 + Math.floor(G.fround / 3));
     let pool = FINALQ.filter(q => !H.used.has(q.id));
     if (!pool.length) { FINALQ.forEach(q => H.used.delete(q.id)); pool = FINALQ.slice() }
     const byL = pool.filter(q => q.lvl === lvl);
@@ -351,7 +373,7 @@ function reveal() {
   // grupos de coincidencia (solo vivos y solo fuera de la final)
   const okA = alive.filter(id => res[id].st === "ok");
   let g = 0; const seen = new Set();
-  if (!G.final) okA.forEach((id, i) => {
+  okA.forEach((id, i) => {
     if (seen.has(id)) return;
     const grp = [id, ...okA.slice(i + 1).filter(j => !seen.has(j) && same(res[id].c, res[j].c))];
     if (grp.length > 1) { grp.forEach(j => { seen.add(j); res[j].dup = grp.filter(x => x !== j); res[j].grp = g }); g++ }
@@ -359,7 +381,7 @@ function reveal() {
   // eliminados: ¿habrían acertado/coincidido?
   ids().filter(id => !alive.includes(id)).forEach(id => {
     const r = res[id];
-    if (r.st === "ok" && !G.final) { const w = ids().filter(j => j !== id && res[j].st === "ok" && same(r.c, res[j].c)); if (w.length) r.dup = w }
+    if (r.st === "ok") { const w = ids().filter(j => j !== id && res[j].st === "ok" && same(r.c, res[j].c)); if (w.length) r.dup = w }
     r.ghost = true; r.would = r.st === "ok" && !r.dup;
     if (r.would) roster()[id].gs = (roster()[id].gs || 0) + 1;
   });
@@ -413,14 +435,15 @@ function spinWheel(deg, nameDelay) {
   setTimeout(() => $("#tname")?.classList.remove("hide"), nameDelay);
 }
 // ---------- marcador de vidas (todos los jugadores) ----------
-function boardHTML(roster, final) {
+function boardHTML(roster, final, res) {
   const list = Object.entries(roster || {}).sort((a, b) => (b[1].l || 0) - (a[1].l || 0));
-  return `<div class="board">${list.map(([id, p]) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}">${av(p.a, 30)}<span class="bn">${esc(p.n)}</span>${out ? `<span class="bx">Eliminado</span>` : hearts(p.l, final ? FINAL_LIVES : LIVES)}</div>` }).join("")}</div>`;
+  const ans = id => { const r = res?.[id]; if (!r) return ""; const good = r.ghost ? r.would : (!r.lost || r.saved); return `<span class="ba ${good ? "ok" : "ko"}">${r.a ? esc(r.a) : "sin respuesta"}</span>` };
+  return `<div class="board">${list.map(([id, p]) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}">${av(p.a, 30)}<span class="bn">${esc(p.n)}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : hearts(p.l, final ? FINAL_LIVES : LIVES)}</div>` }).join("")}</div>`;
 }
 // ---------- vistas de la pantalla ----------
 function screenBar() {
   const G = H.G, n = G ? aliveIds().length : 0;
-  barR.innerHTML = `${G && G.phase !== "lobby" ? `<span class="pill">Sala ${esc(H.code)}</span><span class="pill">${n} en juego</span>` : ""}${soundBtn()}`;
+  barR.innerHTML = `${G && G.phase !== "lobby" ? `<span class="pill">Sala ${esc(H.code)}</span><span class="pill">${n} en juego</span>` : ""}<button class="ghost" id="exit" style="color:#fff;padding:8px 14px">Salir</button>${soundBtn()}`;
 }
 const pAns = () => H.room.ans?.[H.G.round] || {};
 function liveChips() {
@@ -431,7 +454,7 @@ function liveChips() {
 }
 function qHead() {
   const G = H.G, th = G.final ? "fin" : G.theme;
-  const sub = G.final ? `Ronda ${G.fround} · solo cuentan los fallos` : `Pregunta ${G.block + (G.phase === "reveal" ? 0 : 1)} de ${G.perTheme}`;
+  const sub = G.final ? `Ronda ${G.fround}` : `Pregunta ${G.block + (G.phase === "reveal" ? 0 : 1)} de ${G.perTheme}`;
   return `<div class="qhead">${tile(th)}<b>${esc(THEMES[th].n)}</b><span class="muted">${sub}</span></div>`;
 }
 const SV = {
@@ -482,7 +505,7 @@ const SV = {
     }).join("");
     const ghosts = gh.length ? `<div class="ghosts"><span class="tiny" style="font-weight:800">En segundo plano:</span>${gh.map(id => { const r = res[id]; return `<span class="gh">${av(avOf(id), 18)} ${esc(nameOf(id))}: ${r.a ? esc(r.a) : "—"} ${r.would ? "✓" : "✗"}</span>` }).join("")}</div>` : "";
     return `${G.msg ? `<div class="msg">${esc(G.msg)}</div>` : ""}<div class="panel" style="margin-bottom:16px;padding:18px 24px">${qHead()}<h2 style="font-size:clamp(24px,3vw,38px)">${esc(G.q.t)}</h2></div>
-      <div class="cards">${cards}</div>${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), G.final)}<div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
+      <div class="cards">${cards}</div>${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), G.final, G.res)}<div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
   },
   revealLive() {
     const r = H.room.ready?.[H.G.round] || {}, al = aliveIds(); return `Listos ${al.filter(id => r[id]).length} de ${al.length}`;
@@ -490,7 +513,7 @@ const SV = {
   final() {
     const al = aliveIds();
     return `<div class="final"><h1>FINAL</h1><div class="vs"><span class="vsp">${av(avOf(al[0]), 96)}${esc(nameOf(al[0]))}${hearts(roster()[al[0]].l, LIVES)}</span><i>contra</i><span class="vsp">${av(avOf(al[1]), 96)}${esc(nameOf(al[1]))}${hearts(roster()[al[1]].l, LIVES)}</span></div>
-      <p style="font-size:22px;margin-top:22px">Cada uno sigue con sus vidas. Ya no importa coincidir: solo pierde vida quien falle.<br>Las preguntas serán cada vez más difíciles.</p></div>`;
+      <p style="font-size:22px;margin-top:22px">Cada uno sigue con sus vidas. Fallar o coincidir quita una vida.<br>Las preguntas serán cada vez más difíciles.</p></div>`;
   },
   end() {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
@@ -559,8 +582,8 @@ async function join(code, name) {
     let n = name, i = 2; const taken = new Set(Object.entries(ps).filter(([k]) => k !== pid).map(([, p]) => p.n.toLowerCase()));
     while (taken.has(n.toLowerCase())) n = name + " " + i++;
     name = n;
-  } else name = ps[pid].n;
-  ls.set("nc.pid." + code, pid); ls.set("nc.name", name);
+  } else { name = ps[pid].n; if (ps[pid].a != null) { P.av = ps[pid].a; ls.set("nc.av", P.av) } }
+  ls.set("nc.pid." + code, pid); ls.set("nc.name", name); ls.set("nc.cur", { code, name, t: Date.now() });
   Object.assign(P, { code, pid, name });
   await net.set(`rooms/${code}/players/${pid}`, { n: name, a: P.av, t: Date.now() });
   sfx.join();
@@ -581,7 +604,7 @@ function phoneTick() {
 function phoneHead() {
   const s = P.s, me = s?.roster?.[P.pid];
   const max = s?.final && me && me.l > 0 ? FINAL_LIVES : LIVES;
-  barR.innerHTML = `${soundBtn()}`;
+  barR.innerHTML = `<button class="ghost" id="exit" style="color:#fff;padding:8px 14px;margin-right:8px">Salir</button>${soundBtn()}`;
   return `<div class="me"><span class="row" style="gap:8px">${av(P.av, 34)}${esc(P.name)}</span>${me && !me.late && (me.l > 0) ? hearts(me.l, max) : me ? `<span class="pill">Eliminado</span>` : ""}</div>`;
 }
 function renderPhone(force) {
@@ -621,7 +644,7 @@ function hostLobby() {
 const PV = {
   lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div>`,
   spin: s => `<div class="center pwheel">${wheelHTML()}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
-  final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Ya no importa coincidir: solo pierdes vida si fallas." : "Sigues jugando en segundo plano."}</p></div>`,
+  final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Fallar o coincidir quita una vida." : "Sigues jugando en segundo plano."}</p></div>`,
   q: (s, me) => {
     const mine = P.sent[rk(s)];
     const head = `<div class="panel"><div class="row" style="gap:10px;margin-bottom:10px">${tile(s.q.theme, 40)}<b>${esc(THEMES[s.q.theme].n)}</b></div><h1 class="phq">${esc(s.q.t)}</h1><div class="timer"><i id="tbar"></i></div>`;
@@ -649,7 +672,7 @@ const PV = {
     return `<div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>
       <button class="go" id="ready" style="width:100%;margin-top:16px" ${rd ? "disabled" : ""}>${rd ? "Esperando a los demás…" : "Listo"}</button>
       <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">12</span> s.</p>
-      <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, s.final)}</div>`;
+      <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, s.final, s.res)}</div>`;
   },
   end: (s, me) => { const w = s.roster?.[s.winner] || {}, mine = s.winner === P.pid;
     return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>
@@ -686,6 +709,7 @@ document.addEventListener("click", e => {
   unlock();
   if (b.id === "snd") { SND.on = !SND.on; ls.set("nc.snd", SND.on); b.outerHTML = soundBtn(); if (SND.on) sfx.ok(); return }
   if (b.dataset.av) { P.av = +b.dataset.av; ls.set("nc.av", P.av); document.querySelectorAll(".avpick button").forEach(x => x.setAttribute("aria-checked", x === b)); return }
+  if (b.id === "exit") return leave();
   if (b.id === "create") return createRoom(false);
   if (b.id === "createplay") return createRoom(true);
   if (b.id === "watch") return watch($("#jc").value);
@@ -704,5 +728,9 @@ document.addEventListener("click", e => {
     return;
   }
   const ver = params.get("ver"); if (ver) return watch(ver);
+  const fresh = x => x && Date.now() - x.t < 8 * 3600e3;
+  const hostS = ls.get("nc.host", null), cur = ls.get("nc.cur", null), sala = (params.get("sala") || "").toUpperCase();
+  if (fresh(hostS) && (!sala || sala === hostS.code)) return resumeRoom(hostS);
+  if (fresh(cur) && (!sala || sala === cur.code)) { home(); return join(cur.code, cur.name) }
   home();
 })();

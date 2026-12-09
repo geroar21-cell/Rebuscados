@@ -141,7 +141,8 @@ button[disabled]{opacity:.45;cursor:default}
 .brow{display:flex;align-items:center;gap:8px;background:var(--card);color:var(--ink);border-radius:14px;padding:7px 12px;font-weight:800}
 .brow .bn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .brow .hearts svg{width:18px;height:18px}
-.brow.out{opacity:.55}.brow .bx{font-size:13px;color:var(--mut)}
+.brow .ba{display:block;font-size:14px;font-weight:800;overflow:hidden;text-overflow:ellipsis}.brow .ba.ok{color:#1f8a4c}.brow .ba.ko{color:#c92a2a}
+.brow.out{opacity:.55}.brow.out .ba{opacity:1}.brow .bx{font-size:13px;color:var(--mut)}
 .ph .board{grid-template-columns:minmax(0,1fr)}.ph .brow{background:#fbecd9;padding:5px 10px}
 .btitle{font:800 20px "Baloo 2";margin:18px 0 8px}
 .pwheel .wheelwrap{width:min(82vw,340px)}
