@@ -52,8 +52,8 @@ const THEMES = {}; QD.themes.forEach(t => THEMES[t.k] = t);
 THEMES.fin = { k: "fin", n: "FINAL", c: "#d4a017" };
 function parseLine(line, theme, final) {
   const i1 = line.indexOf("|"), i2 = line.indexOf("|", i1 + 1);
-  const p = +line.slice(0, i1), t = line.slice(i1 + 1, i2).trim(), a = line.slice(i2 + 1).trim();
-  const q = { id: theme + ":" + t, t, p, lvl: final ? p : 0, theme };
+  const ps = line.slice(0, i1), p = parseInt(ps), t = line.slice(i1 + 1, i2).trim(), a = line.slice(i2 + 1).trim();
+  const q = { id: theme + ":" + t, t, p, lvl: final ? p : 0, theme, open: !final && ps.includes("*") };
   if (a.startsWith("~")) q.rule = a.slice(1);
   else q.groups = a.split(";").map(g => g.split("/").map(x => x.trim()).filter(Boolean)).filter(g => g.length)
     .map(g => ({ c: key(g[0]), alts: g.map(x => ({ k: key(x), s: " " + words(x).join(" ") + " " })) }));
@@ -70,7 +70,7 @@ function check(q, raw) {
   const sp = " " + words(raw).join(" ") + " ";
   for (const g of q.groups) for (const a of g.alts)
     if (same(k, a.k) || (a.k.length >= 4 && sp.includes(a.s))) return { st: "ok", c: g.c };
-  return { st: "doubt", c: k };
+  return q.open ? { st: "doubt", c: k } : { st: "bad", c: k };
 }
 
 // ---------------- iconos de temática ----------------
@@ -301,7 +301,7 @@ function judge() {
   ids().filter(id => !alive.includes(id) && res[id].st === "doubt").forEach(id => res[id].st = "unk");
   G.doubts = doubts;
   if (doubts.some(d => d.v.length)) { sfx.vote(); phase("vote", T_VOTE) }
-  else { settle(doubts.map(d => [d, "ok"])); reveal() }
+  else { settle(doubts.map(d => [d, "bad"])); reveal() }
 }
 function settle(list) {
   const res = H.G.res;
@@ -314,7 +314,7 @@ function resolve() {
   const G = H.G, v = H.room.votes?.[G.round] || {};
   settle(G.doubts.map(d => {
     const vs = vals(v[d.pid]); d.yes = vs.filter(x => x === 1).length; d.no = vs.filter(x => x === 0).length;
-    return [d, d.no > d.yes ? "bad" : "ok"];
+    return [d, d.yes > d.no ? "ok" : "bad"];
   }));
   reveal();
 }
@@ -347,7 +347,7 @@ function reveal() {
   } else {
     const out = alive.filter(id => roster()[id].l <= 0);
     if (out.length) msgs.push(`Eliminado${out.length > 1 ? "s" : ""}: ${out.map(nameOf).join(", ")}.`);
-    if (!lost.length) msgs.push(G.final ? "¡Los dos aciertan!" : "¡Nadie ha coincidido! Todos conserváis las vidas.");
+    if (!lost.length) msgs.push(G.final ? "¡Los dos aciertan!" : "Ronda limpia: nadie pierde vida.");
   }
   if (after.length === 1) G.winner = after[0];
   else if (!G.final && after.length === 2) G.pending = true;
@@ -367,7 +367,8 @@ function startFinal() {
   const G = H.G; G.final = true; G.pending = false; G.fround = 0;
   sfx.final(); phase("final", T_FINAL);
 }
-function endGame() { sfx.win(); phase("end", 0) }
+const QUOTES = ["El esfuerzo trae su recompensa a los más tenaces.", "Los grandes no siguen el camino: lo abren.", "Donde todos ven lo mismo, el campeón ve otra cosa.", "La gloria es de quien se atreve a pensar distinto.", "Ni la presión ni la duda pudieron contigo.", "Hoy la mente más afilada se lleva la corona.", "Las leyendas no se rinden: se rebuscan.", "Solo uno resiste hasta el final. Hoy, ese eres tú.", "La victoria pertenece a quien nunca deja de buscar."];
+function endGame() { H.G.quote = QUOTES[Math.floor(Math.random() * QUOTES.length)]; sfx.win(); phase("end", 0) }
 
 // ---------- ruleta (pantalla y móvil) ----------
 function wheelHTML() {
@@ -436,7 +437,7 @@ const SV = {
   vote() {
     const G = H.G;
     return `<div class="panel">${qHead()}<h1 class="bigq" style="font-size:clamp(30px,4vw,52px)">${esc(G.q.t)}</h1>
-      <p style="font-size:22px;font-weight:800;margin:18px 0 12px">¿Valen estas respuestas? Votad en el móvil.</p><div id="live"></div>
+      <p style="font-size:22px;font-weight:800;margin:18px 0 12px">¿Valen estas respuestas? Votad en el móvil.</p><p class="muted" style="margin:-6px 0 10px">Solo vale si gana el Sí.</p><div id="live"></div>
       <div class="timer"><i id="tbar"></i></div></div>`;
   },
   voteLive() {
@@ -467,7 +468,7 @@ const SV = {
   end() {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
     const bs = best && roster()[best].gs ? `<p class="tiny" style="font-size:17px;margin-top:6px">Mejor en segundo plano: ${esc(nameOf(best))} (${roster()[best].gs} rondas superadas)</p>` : "";
-    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p>¡Gana la partida pensando distinto a todos!</p>${bs}
+    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${bs}
       <div class="row" style="justify-content:center;margin-top:26px"><button class="go" id="again">Jugar otra vez</button><button class="ghost" id="lobby" style="color:#fff">Volver a la sala</button></div></div>`;
   }
 };
@@ -582,7 +583,7 @@ function phoneLive() { return "" }
 const PV = {
   lobby: () => `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Mira la pantalla grande. La partida empieza en cuanto alguien pulse «Empezar».</p></div>`,
   spin: s => `<div class="center pwheel">${wheelHTML()}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
-  final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Ya no importa coincidir: solo pierdes vida si fallas." : "Eres jurado: votarás las respuestas dudosas de los finalistas."}</p></div>`,
+  final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Ya no importa coincidir: solo pierdes vida si fallas." : "Sigues jugando en segundo plano."}</p></div>`,
   q: (s, me) => {
     const mine = P.sent[rk(s)];
     const head = `<div class="panel"><div class="row" style="gap:10px;margin-bottom:10px">${tile(s.q.theme, 40)}<b>${esc(THEMES[s.q.theme].n)}</b></div><h1 class="phq">${esc(s.q.t)}</h1><div class="timer"><i id="tbar"></i></div>`;
@@ -592,7 +593,7 @@ const PV = {
   vote: (s, me) => {
     const mine = s.doubts.filter(d => d.v.includes(P.pid));
     const own = s.doubts.find(d => (d.pids || []).includes(P.pid));
-    let h = `<div class="panel"><p class="muted" style="margin:0 0 4px;font-weight:800">${esc(s.q.t)}</p><div class="state" style="text-align:left">¿Es válida?</div>`;
+    let h = `<div class="panel"><p class="muted" style="margin:0 0 4px;font-weight:800">${esc(s.q.t)}</p><div class="state" style="text-align:left">¿Es válida?</div><p class="muted" style="margin:0">Solo vale si gana el Sí.</p>`;
     if (own) h += `<p style="font-weight:800">Tu respuesta «${esc(own.a)}» no está en la lista: la están votando los demás.${own.pids.length > 1 ? " (También la dijo alguien más.)" : ""}</p>`;
     h += mine.map(d => { const v = P.voted[rk(s) + ":" + d.pid]; return `<div style="margin-top:16px"><div style="font:800 26px 'Baloo 2'">«${esc(d.a)}»</div>${v != null ? `<p class="muted" style="margin:6px 0 0">Has votado ${v ? "sí" : "no"}.</p>` : `<div class="vbtn"><button class="yes" data-v="1" data-p="${d.pid}">Sí vale</button><button class="no" data-v="0" data-p="${d.pid}">No vale</button></div>`}</div>` }).join("");
     if (!mine.length && !own) h += `<p class="muted">Los demás están votando unas respuestas dudosas.</p>`;
@@ -602,9 +603,9 @@ const PV = {
     const r = s.res?.[P.pid]; if (!r || !me) return `<div class="panel center"><div class="state">Mira la pantalla</div></div>`;
     const names = l => (l || []).map(id => s.roster[id]?.n).filter(Boolean).join(", ");
     let cls, title, txt;
-    if (r.ghost) { cls = "ghost"; title = r.would ? "Habrías superado la ronda" : "Habrías caído"; txt = r.st === "blank" ? "No respondiste a tiempo." : r.st === "bad" ? "Tu respuesta no habría valido." : r.st === "unk" ? "Tu respuesta no está en la lista (no se votó)." : r.dup ? `Habrías coincidido con ${esc(names(r.dup))}.` : "Nadie dijo lo mismo que tú."; txt += ` Rondas superadas en segundo plano: ${me.gs || 0}.` }
+    if (r.ghost) { cls = "ghost"; title = r.would ? "Habrías superado la ronda" : "Habrías caído"; txt = r.st === "blank" ? "No respondiste a tiempo." : r.st === "bad" ? "Tu respuesta no habría valido." : r.st === "unk" ? "Tu respuesta no está en la lista (no se votó)." : r.dup ? `Habrías coincidido con ${esc(names(r.dup))}.` : "Tu respuesta habría valido."; txt += ` Rondas superadas en segundo plano: ${me.gs || 0}.` }
     else if (r.saved) { cls = "good"; title = "¡Salvado!"; txt = esc(s.msg) }
-    else if (!r.lost) { cls = "good"; title = "¡Superada!"; txt = s.final ? "Respuesta correcta." : "Nadie dijo lo mismo que tú." }
+    else if (!r.lost) { cls = "good"; title = "¡Superada!"; txt = "Conservas tus vidas." }
     else { cls = "bad"; title = me.l <= 0 ? "Sin vidas" : "−1 vida"; txt = r.st === "blank" ? "No respondiste a tiempo." : r.st === "bad" ? "Tu respuesta no es válida." : `Coincidiste con ${esc(names(r.dup))}.`; if (me.l <= 0) txt += " Sigues jugando en segundo plano." }
     const rd = P.ready[rk(s)];
     return `<div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>
@@ -613,7 +614,7 @@ const PV = {
       <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, s.final)}</div>`;
   },
   end: (s, me) => { const w = s.roster?.[s.winner] || {}, mine = s.winner === P.pid;
-    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p>${mine ? "Has pensado distinto a todos." : me?.gs ? `Gana la partida. Tú superaste ${me.gs} rondas en segundo plano.` : "¡Gana la partida!"}</p>
+    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>
       <button class="go" id="pagain" style="width:100%;margin-top:18px">Jugar otra vez</button></div>` }
 };
 
@@ -621,7 +622,7 @@ const PV = {
 function home(msg) {
   const code = (params.get("sala") || "").toUpperCase();
   barR.innerHTML = "";
-  app.innerHTML = `<div class="hero"><h1>No coincidas</h1><p>Responde algo que encaje… y que nadie más diga. Cada uno juega desde su móvil.</p></div>
+  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga. Cada uno juega desde su móvil.</p></div>
   <div class="home">
     <form class="panel" id="jf"><h2>Unirme a una partida</h2>
       <label for="jc" style="font-weight:800">Código de la sala</label><input id="jc" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800">
