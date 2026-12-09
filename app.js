@@ -6,7 +6,7 @@ const app = $("#app"), barR = $("#barR");
 const params = new URLSearchParams(location.search);
 const MOCK = params.has("mock");
 const SP = params.has("fast") ? .3 : 1;
-const T_ANSWER = 20000 * SP, T_VOTE = 10000 * SP, T_REVEAL = 12000 * SP, T_SPIN = 5600, T_FINAL = 5500 * SP, LIVES = 3, FINAL_LIVES = 3;
+const T_ANSWER = 20000 * SP, T_VOTE = 10000 * SP, T_REVEAL = 15000 * SP, T_SPIN = 5600, T_FINAL = 5500 * SP, LIVES = 3, FINAL_LIVES = 3;
 
 // ---------------- utilidades ----------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -61,7 +61,7 @@ function parseLine(line, theme, final) {
 }
 const BANK = {}; QD.themes.forEach(t => BANK[t.k] = t.q.trim().split("\n").map(l => l.trim()).filter(Boolean).map(l => parseLine(l, t.k)));
 const FINALQ = QD.final.trim().split("\n").map(l => l.trim()).filter(Boolean).map(l => parseLine(l, "fin", true));
-const FINAL_POOL = [...FINALQ, ...Object.values(BANK).flat().filter(q => !q.open && !q.rule && q.p <= 6 && q.groups.length <= 12)];
+const FINAL_POOL = [...FINALQ.filter(q => q.rule || q.groups.length <= 12), ...Object.values(BANK).flat().filter(q => !q.open && !q.rule && q.p <= 6 && q.groups.length <= 12)];
 const QBYID = {}; [...Object.values(BANK).flat(), ...FINALQ].forEach(q => QBYID[q.id] = q);
 function check(q, raw) {
   raw = String(raw || "").trim();
@@ -260,7 +260,11 @@ function onRoom() {
   if (G.phase === "end" && again > (H.againSeen || 0)) { H.againSeen = again; return startGame() }
   if (again > (H.againSeen || 0)) H.againSeen = again;
   const players = H.room.players || {};
-  if (G.phase !== "lobby") {
+  if (G.phase === "lobby") {
+    // la lista de la sala también va en el estado, para que todos los móviles la vean
+    const pl = {}; Object.entries(players).forEach(([id, p]) => pl[id] = { n: p.n, a: p.a || 0 });
+    if (JSON.stringify(pl) !== JSON.stringify(G.pl || {})) { G.pl = pl; publish() }
+  } else {
     let added = false;
     for (const [id, p] of Object.entries(players)) if (!roster()[id]) { G.roster[id] = { n: p.n, a: p.a || 0, l: 0, late: true, gs: 0 }; added = true }
     if (added) publish();
@@ -322,6 +326,11 @@ function pickQ() {
   const n = aliveIds().length, lo = n + 1, hi = n * 2 + 1, mid = (lo + hi) / 2;
   let pool = BANK[G.theme].filter(q => !H.used.has(q.id));
   if (!pool.length) { BANK[G.theme].forEach(q => H.used.delete(q.id)); pool = BANK[G.theme].slice() }
+  // pocos jugadores: preguntas cerradas con pocas respuestas posibles (más coincidencias)
+  if (n <= 4) {
+    const small = pool.filter(q => !q.open && !q.rule && q.groups.length > n && q.groups.length <= n * 3 + 3);
+    if (small.length) return small[Math.random() * small.length | 0];
+  }
   let ok = pool.filter(q => q.p >= lo && q.p <= hi);
   // cuantos menos jugadores, más preguntas cerradas
   const closedShare = n <= 3 ? 1 : n <= 4 ? .8 : n <= 6 ? .5 : .3;
@@ -424,9 +433,9 @@ function reveal() {
   alive.forEach(id => { const p = roster()[id], r = res[id]; p.st = r.lost ? 0 : (p.st || 0) + 1; p.bs = Math.max(p.bs || 0, p.st) });
   G.msg = msgs.join(" ");
   G.block++;
-  const D = revealDur(alive.length, G.outs.length);
+  const D = revealDur(ids().length, G.outs.length);
   H.revealMin = Date.now() + D;
-  phase("reveal", T_REVEAL + D);
+  phase("reveal", Math.max(T_REVEAL, D + 6000 * SP));
 }
 const STEP = .66;
 const revealDur = (n, outs) => (n * STEP + .6 + (outs ? 2.4 : 0)) * 1000;
@@ -468,10 +477,10 @@ const FLAME = `<svg viewBox="0 0 32 40" aria-hidden="true"><path d="M16 1c2 7 10
 const flame = n => n >= 3 ? `<span class="flame" title="Racha de ${n}">${FLAME}<b>${n}</b></span>` : "";
 const ORIG = `<span class="ogp">Respuesta original</span>`;
 // ---------- marcador de vidas (todos los jugadores) ----------
-function boardHTML(roster, max, res, wins) {
+function boardHTML(roster, max, res, wins, anim) {
   const list = Object.entries(roster || {}).sort((a, b) => (b[1].l || 0) - (a[1].l || 0));
   const ans = id => { const r = res?.[id]; if (!r) return ""; const good = r.ghost ? r.would : (!r.lost || r.saved); return `<span class="ba ${good ? "ok" : "ko"}">${r.a ? esc(r.a) : "sin respuesta"}${r.orig ? ORIG : ""}</span>` };
-  return `<div class="board">${list.map(([id, p]) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}">${av(p.a, 30)}<span class="bn">${esc(p.n)}${cup(wins?.[id])}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : flame(p.st) + hearts(p.l, max)}</div>` }).join("")}</div>`;
+  return `<div class="board">${list.map(([id, p], i) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}${anim ? " rv" : ""}"${anim ? ` style="--d:${(i * STEP).toFixed(2)}s"` : ""}>${av(p.a, 30)}<span class="bn">${esc(p.n)}${cup(wins?.[id])}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : flame(p.st) + hearts(p.l, max)}</div>` }).join("")}</div>`;
 }
 // ---------- vistas de la pantalla ----------
 function screenBar() {
@@ -548,7 +557,7 @@ const SV = {
     const after = al.length * STEP + .2;
     const outs = (G.outs || []).length ? `<div class="elim" style="--d:${after}s">${G.outs.map(id => `<div class="eo"><span class="x">${av(avOf(id), 150)}</span><b>${esc(nameOf(id))}</b><span class="et">Eliminado</span></div>`).join("")}</div>` : "";
     return `<div class="panel" style="margin-bottom:16px;padding:18px 24px">${qHead()}<h2 style="font-size:clamp(24px,3vw,38px)">${esc(G.q.t)}</h2></div>
-      <div class="cards">${cards}</div>${G.msg ? `<div class="msg late" style="--d:${after}s">${esc(G.msg)}</div>` : ""}${outs}<div class="late" style="--d:${after}s">${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), lm(G), G.res, G.wins)}</div><div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
+      <div class="cards">${cards}</div>${G.msg ? `<div class="msg late" style="--d:${after}s">${esc(G.msg)}</div>` : ""}${outs}<div class="late" style="--d:${after}s">${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), lm(G), G.res, G.wins)}</div><div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">15</span> s</span></div>`;
   },
   revealLive() {
     const r = H.room.ready?.[H.G.round] || {}, al = aliveIds(); return `Listos ${al.filter(id => r[id]).length} de ${al.length}`;
@@ -561,10 +570,15 @@ const SV = {
   end() {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
     const bs = best && roster()[best].gs ? `<p class="tiny" style="font-size:17px;margin-top:6px">Mejor en segundo plano: ${esc(nameOf(best))} (${roster()[best].gs} rondas superadas)</p>` : "";
-    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${awards(G)}${bs}
+    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${awards(G)}${bs}${tally(G)}
       <div class="row" style="justify-content:center;margin-top:26px"><button class="go" id="again">Jugar otra vez</button>${H.viewer ? "" : `<button class="ghost" id="lobby" style="color:#fff">Volver a la sala</button>`}</div></div>`;
   }
 };
+function tally(s) {
+  const e = Object.entries(s.roster || {}).map(([id, p]) => [id, p, (s.wins || {})[id] || 0]).sort((a, b) => b[2] - a[2]);
+  if (!e.length) return "";
+  return `<div class="tally"><h3>Victorias de la noche</h3>${e.map(([id, p, w]) => `<div class="trow ${id === s.winner ? "me" : ""}">${av(p.a, 28)}<span class="tn">${esc(p.n)}</span><b>${CUP}${w}</b></div>`).join("")}</div>`;
+}
 function awards(s) {
   const r = Object.values(s.roster || {}).sort((a, b) => (b.bs || 0) - (a.bs || 0))[0];
   const out = [];
@@ -593,25 +607,10 @@ function renderScreen(full) {
     }
     if (G.phase === "end") confetti(true); else confetti(false);
   }
-  showReacts();
   const live = $("#live"); if (!live) return;
   live.innerHTML = G.phase === "lobby" ? SV.lobbyLive() : G.phase === "vote" ? SV.voteLive() : G.phase === "reveal" ? SV.revealLive() : liveChips();
 }
 
-// ---------- reacciones ----------
-const EMO = ["😂", "😱", "👏", "😤", "🔥"];
-const RSEEN = {}, RSTART = Date.now();
-function showReacts() {
-  Object.entries(H.room.react || {}).forEach(([pid, r]) => {
-    if (!r || !EMO.includes(r.e) || r.t <= Math.max(RSEEN[pid] || 0, RSTART)) return;
-    RSEEN[pid] = r.t;
-    const d = document.createElement("div"); d.className = "flo";
-    d.innerHTML = `<span class="fe">${r.e}</span>${av(avOf(pid), 34)}`;
-    d.style.left = (8 + Math.random() * 84) + "vw"; document.body.appendChild(d);
-    setTimeout(() => d.remove(), 3200);
-  });
-}
-const reactBar = () => `<div class="reacts">${EMO.map(e => `<button data-r="${e}" aria-label="Reaccionar ${e}">${e}</button>`).join("")}</div>`;
 // ---------- confeti ----------
 let CF = null;
 function confetti(on) {
@@ -657,7 +656,7 @@ async function join(code, name) {
   Object.assign(P, { code, pid, name });
   await net.set(`rooms/${code}/players/${pid}`, { n: name, a: P.av, t: Date.now(), u: ls.get("nc.seen", []).slice(-400) });
   sfx.join();
-  net.on(`rooms/${code}/players`, pl => { P.players = pl || {}; if (P.s?.phase === "lobby" && !P.host) renderPhone(true) });
+  net.on(`rooms/${code}/players`, pl => { P.players = pl || {}; if (P.s?.phase === "lobby" && !P.host) renderPhone() });
   net.on(`rooms/${code}/state`, s => { P.s = s; P.recv = Date.now(); if (s?.q?.id) { const seen = ls.get("nc.seen", []); if (!seen.includes(s.q.id)) { seen.push(s.q.id); ls.set("nc.seen", seen.slice(-400)) } } renderPhone() });
   setInterval(phoneTick, 200);
 }
@@ -697,11 +696,15 @@ function renderPhone(force) {
   const snd = P.sounded[key] ? null : (P.sounded[key] = 1, s.phase);
   if (s.phase === "spin") { if (snd) sfx.spin(); spinWheel(s.spinTo, Math.max(0, P.recv + s.t - 800 - Date.now())) }
   if (snd === "q") sfx.q(); if (snd === "final") sfx.final(); if (snd === "vote" && s.doubts?.some(d => d.v.includes(P.pid))) sfx.vote();
-  if (snd === "reveal" && me) { const r = s.res?.[P.pid]; setTimeout(() => r?.ghost ? (r.would ? sfx.ok() : sfx.lose()) : r?.lost && !r.saved ? (me.l <= 0 ? sfx.out() : sfx.lose()) : sfx.ok(), 500) }
+  if (snd === "reveal" && me) { const r = s.res?.[P.pid], nr = Object.keys(s.roster || {}).length; for (let i = 0; i < nr; i++) setTimeout(sfx.flip, i * STEP * 1000); setTimeout(() => r?.ghost ? (r.would ? sfx.ok() : sfx.lose()) : r?.lost && !r.saved ? (me.l <= 0 ? sfx.out() : sfx.lose()) : sfx.ok(), (nr * STEP + .3) * 1000) }
   if (s.phase === "end") { if (snd) sfx.win(); confetti(true) } else confetti(false);
   const qr = $("#qr"); if (qr && s.phase === "lobby") { if (window.QRCode) new QRCode(qr, { text: location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : ""), width: 170, height: 170 }); else qr.remove() }
 }
-function phoneLive() { return "" }
+function phoneLive() {
+  const s = P.s;
+  if (s?.phase === "lobby" && !P.host) return `<div class="panel"><h2>Jugadores</h2>${playersChips({ ...(s.pl || {}), ...(P.players || {}) }, s.wins)}</div>`;
+  return "";
+}
 const playersChips = (pl, wins) => { const e = Object.entries(pl || {}); return e.length ? `<div class="chips">${e.map(([id, p]) => `<span class="chip">${av(p.a, 30)}${esc(p.n)}${cup(wins?.[id])}</span>`).join("")}</div><p class="muted tiny" style="margin:8px 0 0">${e.length} jugador${e.length > 1 ? "es" : ""}</p>` : "" };
 function hostLobby() {
   const base = location.origin + location.pathname, mk = MOCK ? "&mock" : "";
@@ -715,13 +718,13 @@ function hostLobby() {
     <p class="muted tiny" style="margin:6px 0 0">¿Tele u ordenador? Abre <b>${esc((base + "?ver=" + H.code).replace(/^https?:\/\//, ""))}</b>${mk ? "&amp;mock" : ""}</p></div>`;
 }
 const PV = {
-  lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div><div class="panel"><h2>Jugadores</h2>${playersChips(P.players, P.s?.wins)}</div>`,
+  lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div>`,
   spin: s => `<div class="center pwheel">${wheelHTML()}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
   final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Fallar o coincidir quita una vida." : "Sigues jugando en segundo plano."}</p></div>`,
   q: (s, me) => {
     const mine = P.sent[rk(s)];
     const head = `<div class="panel"><div class="row" style="gap:10px;margin-bottom:10px">${tile(s.q.theme, 40)}<b>${esc(THEMES[s.q.theme].n)}</b></div><h1 class="phq">${esc(s.q.t)}</h1><div class="timer"><i id="tbar"></i></div>`;
-    if (mine != null) return head + `<div class="state" style="margin-top:14px">Enviada</div><p class="center" style="font-size:22px;font-weight:800;margin:0">«${esc(mine || "en blanco")}»</p><p class="muted center">Espera a que respondan los demás.</p></div>${reactBar()}`;
+    if (mine != null) return head + `<div class="state" style="margin-top:14px">Enviada</div><p class="center" style="font-size:22px;font-weight:800;margin:0">«${esc(mine || "en blanco")}»</p><p class="muted center">Espera a que respondan los demás.</p></div>`;
     return head + `<form id="af"><input id="ai" type="text" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Algo que nadie más diga"><button class="go" style="width:100%;margin-top:12px">Enviar</button></form></div>`;
   },
   vote: (s, me) => {
@@ -731,7 +734,7 @@ const PV = {
     if (own) h += `<p style="font-weight:800">Tu respuesta «${esc(own.a)}» no está en la lista: la están votando los demás.${own.pids.length > 1 ? " (También la dijo alguien más.)" : ""}</p>`;
     h += mine.map(d => { const v = P.voted[rk(s) + ":" + d.pid]; return `<div style="margin-top:16px"><div style="font:800 26px 'Baloo 2'">«${esc(d.a)}»</div>${v != null ? `<p class="muted" style="margin:6px 0 0">Has votado ${v ? "sí" : "no"}.</p>` : `<div class="vbtn"><button class="yes" data-v="1" data-p="${d.pid}">Sí vale</button><button class="no" data-v="0" data-p="${d.pid}">No vale</button></div>`}</div>` }).join("");
     if (!mine.length && !own) h += `<p class="muted">Los demás están votando unas respuestas dudosas.</p>`;
-    return h + `<div class="timer"><i id="tbar"></i></div></div>${reactBar()}`;
+    return h + `<div class="timer"><i id="tbar"></i></div></div>`;
   },
   reveal: (s, me) => {
     const r = s.res?.[P.pid]; if (!r || !me) return `<div class="panel center"><div class="state">Mira la pantalla</div></div>`;
@@ -743,13 +746,15 @@ const PV = {
     else { cls = "bad"; title = me.l <= 0 ? "Sin vidas" : "−1 vida"; txt = r.st === "blank" ? "No respondiste a tiempo." : r.st === "bad" ? "Tu respuesta no es válida." : `Coincidiste con ${esc(names(r.dup))}.`; if (me.l <= 0) txt += " Sigues jugando en segundo plano." }
     const rd = P.ready[rk(s)];
     if (r.orig && !r.ghost) txt += `<br><span class="ogp big">Respuesta original</span>`;
-    return `<div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>${reactBar()}
+    const first = !P.rvShown?.[rk(s)]; P.rvShown = { [rk(s)]: 1 };
+    const after = first ? (Object.keys(s.roster || {}).length * STEP + .2).toFixed(2) : 0;
+    return `<div class="panel" style="padding:14px 16px;margin-bottom:12px"><p class="tiny" style="margin:0 0 8px;font-weight:800">${esc(s.q?.t || "")}</p>${boardHTML(s.roster, lm(s), s.res, s.wins, first)}</div>
+      <div class="late" style="--d:${after}s"><div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>
       <button class="go" id="ready" style="width:100%;margin-top:16px" ${rd ? "disabled" : ""}>${rd ? "Esperando a los demás…" : "Listo"}</button>
-      <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">12</span> s.</p>
-      <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, lm(s), s.res, s.wins)}</div>`;
+      <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">15</span> s.</p></div>`;
   },
   end: (s, me) => { const w = s.roster?.[s.winner] || {}, mine = s.winner === P.pid;
-    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>${awards(s)}
+    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>${awards(s)}${tally(s)}
       <button class="go" id="pagain" style="width:100%;margin-top:18px">Jugar otra vez</button></div>` }
 };
 
@@ -798,7 +803,6 @@ document.addEventListener("click", e => {
   if (b.id === "again") { if (H.viewer) { b.disabled = true; return net.set(R("cmd/again"), Date.now()) } return startGame() }
   if (b.id === "pagain" && P.code) { b.disabled = true; b.textContent = "¡Vamos!"; return net.set(PR("cmd/again"), Date.now()) }
   if (b.id === "lobby") { H.G.phase = "lobby"; H.G.roster = {}; return phase("lobby", 0) }
-  if (b.dataset.r && P.code && EMO.includes(b.dataset.r)) { if (Date.now() - (P.lastR || 0) < 700) return; P.lastR = Date.now(); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); return net.set(PR(`react/${P.pid}`), { e: b.dataset.r, t: Date.now() }) }
   if (b.dataset.v && P.s) { const s = P.s; P.voted[rk(s) + ":" + b.dataset.p] = +b.dataset.v; net.set(PR(`votes/${s.round}/${b.dataset.p}/${P.pid}`), +b.dataset.v); return renderPhone(true) }
   if (b.id === "ready" && P.s) { P.ready[rk(P.s)] = 1; net.set(PR(`ready/${P.s.round}/${P.pid}`), 1); return renderPhone(true) }
 });
