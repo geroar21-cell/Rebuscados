@@ -47,7 +47,6 @@ function ruleOk(rule, raw) {
 }
 
 // ---------------- banco de preguntas ----------------
-const VERSION = 9;
 const QD = window.QDATA;
 const THEMES = {}; QD.themes.forEach(t => THEMES[t.k] = t);
 THEMES.fin = { k: "fin", n: "FINAL", c: "#d4a017" };
@@ -71,7 +70,7 @@ function check(q, raw) {
   if (q.rule) return ruleOk(q.rule, raw) ? { st: "ok", c: k } : { st: "bad", c: k };
   const sp = " " + words(raw).join(" ") + " ";
   for (const g of q.groups) for (const a of g.alts)
-    if (same(k, a.k) || (a.k.length >= 4 && sp.includes(a.s))) return { st: "ok", c: g.c };
+    if (same(k, a.k) || (a.k.length >= 4 && sp.includes(a.s))) return { st: "ok", c: g.c, gi: q.groups.indexOf(g) };
   return q.open ? { st: "doubt", c: k } : { st: "bad", c: k };
 }
 
@@ -196,7 +195,7 @@ async function createRoom(play) {
   let code;
   for (let i = 0; i < 6; i++) { code = Array.from({ length: 4 }, () => L[Math.random() * L.length | 0]).join(""); const m = await net.get(`rooms/${code}/meta`); if (!m || Date.now() - m.created > 6 * 3600e3) break }
   H.code = code;
-  H.G = { phase: "lobby", seq: 1, perTheme: ls.get("nc.per", 3), roster: {}, round: 0 };
+  H.G = { phase: "lobby", seq: 1, perTheme: ls.get("nc.per", 3), roster: {}, round: 0, lives: 3, tans: 20, wins: {} };
   await net.set(`rooms/${code}`, { meta: { created: Date.now() } });
   await publish();
   net.on(`rooms/${code}`, r => { H.room = r || {}; onRoom() });
@@ -241,7 +240,7 @@ function watch(code) {
     const old = H.G;
     if (!old || old.seq !== s.seq) {
       H.G = { ...s, dl: s.t ? Date.now() + s.t : 0 };
-      if (old && old.phase !== s.phase) ({ q: () => sfx.q(), vote: () => s.doubts?.length && sfx.vote(), final: () => sfx.final(), end: () => sfx.win(), reveal: () => setTimeout(() => sfx.ok(), 900) })[s.phase]?.();
+      if (old && old.phase !== s.phase) ({ q: () => sfx.q(), vote: () => s.doubts?.length && sfx.vote(), final: () => sfx.final(), end: () => sfx.win(), })[s.phase]?.();
     } else H.G = { ...s, dl: old.dl };
     renderScreen(false);
   });
@@ -270,16 +269,21 @@ function onRoom() {
   const al = aliveIds();
   if (G.phase === "q") { const a = H.room.ans?.[rnd] || {}; if (al.length && al.every(id => a[id] != null)) close(judge) }
   if (G.phase === "vote") { const v = H.room.votes?.[rnd] || {}; if (G.doubts.every(d => { const need = d.v.filter(id => al.includes(id)); return (need.length ? need : d.v).every(id => v[d.pid]?.[id] != null) })) close(resolve, 400) }
-  if (G.phase === "reveal") { const r = H.room.ready?.[rnd] || {}; if (al.length && al.every(id => r[id])) close(next, 300) }
+  if (G.phase === "reveal") earlyNext();
   if (H.headless && G.phase === "lobby" && P.s) renderPhone(true);
   renderScreen(false);
+}
+function earlyNext() {
+  const G = H.G, r = H.room.ready?.[G.round] || {}, al = aliveIds();
+  if (G.phase === "reveal" && al.length && al.every(id => r[id]) && Date.now() > (H.revealMin || 0)) close(next, 300);
 }
 function tick() {
   const G = H.G; if (!G || !G.dl) return;
   const left = G.dl - Date.now(), sec = Math.ceil(left / 1000);
+  if (!H.viewer) earlyNext();
   if (H.headless) { if (left <= 0 && !H.closing) { H.closing = true; ({ spin: ask, q: judge, vote: resolve, reveal: next, final: ask })[G.phase]?.() } return }
   const bar = $("#tbar"), num = $("#tnum");
-  if (bar) bar.style.transform = `scaleX(${Math.max(0, left / (G.phase === "vote" ? T_VOTE : G.phase === "reveal" ? T_REVEAL : T_ANSWER))})`;
+  if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, left / (G.phase === "vote" ? T_VOTE : G.phase === "reveal" ? T_REVEAL : tAns(G))))})`;
   if (num) num.textContent = Math.max(0, sec);
   if (G.phase === "q" && sec <= 5 && sec > 0 && sec !== H.lastSec) { H.lastSec = sec; hs.tick() }
   if (!H.viewer && left <= 0 && !H.closing) {
@@ -293,9 +297,9 @@ function startGame() {
   const list = Object.entries(players);
   if (list.length < 2) return;
   unlock(); hs.q();
-  G.roster = {}; list.forEach(([id, p]) => { G.roster[id] = { n: p.n, a: p.a || 0, l: LIVES, gs: 0 }; vals(p.u).forEach(q => QBYID[q] && H.used.add(q)) });
+  G.roster = {}; list.forEach(([id, p]) => { G.roster[id] = { n: p.n, a: p.a || 0, l: lm(G), gs: 0, st: 0, bs: 0 }; vals(p.u).forEach(q => QBYID[q] && H.used.add(q)) });
   G.gid = uid();
-  Object.assign(G, { round: 0, final: false, fround: 0, winner: null, pending: false, msg: "", res: null, doubts: [], block: 0 });
+  Object.assign(G, { round: 0, final: false, fround: 0, winner: null, pending: false, msg: "", res: null, doubts: [], block: 0, best: null, outs: [] });
   net.remove(R("ans")); net.remove(R("votes")); net.remove(R("ready"));
   if (list.length === 2) startFinal(); else spin();
 }
@@ -332,7 +336,7 @@ function ask() {
   G.q = { id: q.id, t: q.t, p: q.p, theme: G.final ? "fin" : G.theme, lvl: q.lvl };
   G.res = null; G.doubts = []; G.msg = "";
   hs.q();
-  phase("q", T_ANSWER);
+  phase("q", tAns(G));
 }
 function judge() {
   const G = H.G, a = H.room.ans?.[G.round] || {};
@@ -360,7 +364,7 @@ function judge() {
 function settle(list) {
   const res = H.G.res;
   list.forEach(([d, st]) => {
-    d.pids.forEach(id => res[id].st = st);
+    d.pids.forEach(id => { res[id].st = st; if (st === "ok") res[id].voted = true });
     ids().filter(id => res[id].st === "unk" && same(res[id].c, d.c)).forEach(id => res[id].st = st);
   });
 }
@@ -391,25 +395,41 @@ function reveal() {
     if (r.would) roster()[id].gs = (roster()[id].gs || 0) + 1;
   });
   alive.forEach(id => { const r = res[id]; r.lost = r.st !== "ok" || !!r.dup; if (r.lost) roster()[id].l-- });
+  // respuestas originales
+  const q = H.q;
+  alive.forEach(id => {
+    const r = res[id]; if (r.st !== "ok" || r.dup || !q) return;
+    let sc = 0;
+    if (r.voted) sc = 1;
+    else if (r.gi != null && q.groups) { const n = q.groups.length, thr = q.theme === "fin" ? Math.max(3, Math.ceil(n / 2)) : Math.max(4, Math.ceil(q.p * 1.5)); if (r.gi >= thr && n > thr) sc = r.gi / n }
+    if (sc > 0) { r.orig = true; if (!G.best || sc > G.best.s) G.best = { id, n: nameOf(id), a: r.a, q: G.q.t, s: sc } }
+  });
   let after = aliveIds(); const msgs = [];
   const lost = alive.filter(id => res[id].lost);
   if (!after.length) {
     alive.forEach(id => roster()[id].l = before[id] > 0 && res[id].lost ? before[id] : roster()[id].l);
     alive.forEach(id => res[id].saved = true);
+    G.outs = [];
     msgs.push(G.final ? "¡Los dos fallan a la vez! Recuperáis la vida y se repite." : "¡Todos caíais a la vez! Nadie queda eliminado.");
     after = aliveIds();
   } else {
     const out = alive.filter(id => roster()[id].l <= 0);
     if (out.length) msgs.push(`Eliminado${out.length > 1 ? "s" : ""}: ${out.map(nameOf).join(", ")}.`);
+    G.outs = out;
     if (!lost.length) msgs.push(G.final ? "¡Los dos aciertan!" : "Ronda limpia: nadie pierde vida.");
   }
   if (after.length === 1) G.winner = after[0];
   else if (!G.final && after.length === 2) G.pending = true;
+  // rachas
+  alive.forEach(id => { const p = roster()[id], r = res[id]; p.st = r.lost ? 0 : (p.st || 0) + 1; p.bs = Math.max(p.bs || 0, p.st) });
   G.msg = msgs.join(" ");
   G.block++;
-  phase("reveal", T_REVEAL);
-  setTimeout(() => { lost.length ? (alive.some(id => roster()[id].l <= 0) ? hs.out() : hs.lose()) : hs.ok() }, 900);
+  const D = revealDur(alive.length, G.outs.length);
+  H.revealMin = Date.now() + D;
+  phase("reveal", T_REVEAL + D);
 }
+const STEP = .66;
+const revealDur = (n, outs) => (n * STEP + .6 + (outs ? 2.4 : 0)) * 1000;
 function next() {
   const G = H.G;
   if (G.winner) return endGame();
@@ -422,7 +442,7 @@ function startFinal() {
   hs.final(); phase("final", T_FINAL);
 }
 const QUOTES = ["El esfuerzo trae su recompensa a los más tenaces.", "Los grandes no siguen el camino: lo abren.", "Donde todos ven lo mismo, el campeón ve otra cosa.", "La gloria es de quien se atreve a pensar distinto.", "Ni la presión ni la duda pudieron contigo.", "Hoy la mente más afilada se lleva la corona.", "Las leyendas no se rinden: se rebuscan.", "Solo uno resiste hasta el final. Hoy, ese eres tú.", "La victoria pertenece a quien nunca deja de buscar."];
-function endGame() { H.G.quote = QUOTES[Math.floor(Math.random() * QUOTES.length)]; hs.win(); phase("end", 0) }
+function endGame() { const G = H.G; G.quote = QUOTES[Math.floor(Math.random() * QUOTES.length)]; G.wins = G.wins || {}; G.wins[G.winner] = (G.wins[G.winner] || 0) + 1; hs.win(); phase("end", 0) }
 
 // ---------- ruleta (pantalla y móvil) ----------
 function wheelHTML() {
@@ -439,11 +459,19 @@ function spinWheel(deg, nameDelay) {
   requestAnimationFrame(() => requestAnimationFrame(() => { const w = $("#wheel"); if (w) w.style.transform = `rotate(${deg}deg)` }));
   setTimeout(() => $("#tname")?.classList.remove("hide"), nameDelay);
 }
+// ---------- detalles: vidas máximas, victorias, racha ----------
+const lm = s => (s && s.lives) || 3;
+const tAns = s => ((s && s.tans) || 20) * 1000 * SP;
+const CUP = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v4a6 6 0 0 1-12 0z" fill="#ffd23f"/><path d="M6 5H3c0 3 1.5 4.5 4 5M18 5h3c0 3-1.5 4.5-4 5" stroke="#ffd23f" stroke-width="2" fill="none"/><rect x="10.5" y="12" width="3" height="5" fill="#e0a800"/><rect x="7" y="17" width="10" height="4" rx="1.5" fill="#b8860b"/></svg>`;
+const cup = n => n ? `<span class="cupb" title="Victorias">${CUP}<b>${n}</b></span>` : "";
+const FLAME = `<svg viewBox="0 0 32 40" aria-hidden="true"><path d="M16 1c2 7 10 11 10 22a10 10 0 0 1-20 0c0-6 3-9 5-12 0 4 2 6 4 6-2-6 0-11 1-16z" fill="#ff6a00"/><path d="M16 15c1 4 6 7 6 13a6 6 0 0 1-12 0c0-3 1.5-5 3-7 0 2 1 3 2 3-1-3 0-6 1-9z" fill="#ffc400"/></svg>`;
+const flame = n => n >= 3 ? `<span class="flame" title="Racha de ${n}">${FLAME}<b>${n}</b></span>` : "";
+const ORIG = `<span class="ogp">Respuesta original</span>`;
 // ---------- marcador de vidas (todos los jugadores) ----------
-function boardHTML(roster, final, res) {
+function boardHTML(roster, max, res, wins) {
   const list = Object.entries(roster || {}).sort((a, b) => (b[1].l || 0) - (a[1].l || 0));
-  const ans = id => { const r = res?.[id]; if (!r) return ""; const good = r.ghost ? r.would : (!r.lost || r.saved); return `<span class="ba ${good ? "ok" : "ko"}">${r.a ? esc(r.a) : "sin respuesta"}</span>` };
-  return `<div class="board">${list.map(([id, p]) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}">${av(p.a, 30)}<span class="bn">${esc(p.n)}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : hearts(p.l, final ? FINAL_LIVES : LIVES)}</div>` }).join("")}</div>`;
+  const ans = id => { const r = res?.[id]; if (!r) return ""; const good = r.ghost ? r.would : (!r.lost || r.saved); return `<span class="ba ${good ? "ok" : "ko"}">${r.a ? esc(r.a) : "sin respuesta"}${r.orig ? ORIG : ""}</span>` };
+  return `<div class="board">${list.map(([id, p]) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}">${av(p.a, 30)}<span class="bn">${esc(p.n)}${cup(wins?.[id])}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : flame(p.st) + hearts(p.l, max)}</div>` }).join("")}</div>`;
 }
 // ---------- vistas de la pantalla ----------
 function screenBar() {
@@ -462,6 +490,13 @@ function qHead() {
   const sub = G.final ? `Ronda ${G.fround}` : `Pregunta ${G.block + (G.phase === "reveal" ? 0 : 1)} de ${G.perTheme}`;
   return `<div class="qhead">${tile(th)}<b>${esc(THEMES[th].n)}</b><span class="muted">${sub}</span></div>`;
 }
+const TANS = [15, 20, 30];
+function settingsHTML() {
+  const G = H.G;
+  return `<div class="sets"><div><div class="sl">Vidas</div><div class="step"><button class="sm" data-lives="-1" aria-label="Menos vidas">−</button><b>${G.lives}</b><button class="sm" data-lives="1" aria-label="Más vidas">+</button></div></div>
+    <div><div class="sl">Segundos</div><div class="step"><button class="sm" data-tans="-1" aria-label="Menos tiempo">−</button><b>${G.tans}</b><button class="sm" data-tans="1" aria-label="Más tiempo">+</button></div></div></div>`;
+}
+const rulesTxt = G => `${G.lives} vidas · ${G.tans} s por pregunta · coincidir o fallar quita una vida · los dos últimos juegan la FINAL con las vidas que les queden.`;
 const SV = {
   lobby() {
     const url = location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : "");
@@ -471,13 +506,14 @@ const SV = {
       <div class="muted" style="font-weight:800">o escribe el código</div><div class="code">${esc(H.code)}</div></div>
       <div class="panel"><h2 style="font-size:34px;margin-bottom:14px">Jugadores</h2><div id="live"></div>
       ${H.viewer ? `<p class="muted" style="margin-top:22px;font-weight:800">La partida empieza cuando el anfitrión pulse «Empezar».</p>` : `<div class="row" style="margin-top:26px;justify-content:space-between">
-        <div><div style="font-weight:800;margin-bottom:6px">Preguntas por temática</div><div class="step"><button class="sm" data-per="-1" aria-label="Menos">−</button><b>${H.G.perTheme}</b><button class="sm" data-per="1" aria-label="Más">+</button></div></div>
+        ${settingsHTML()}<div><div style="font-weight:800;margin-bottom:6px">Preguntas por temática</div><div class="step"><button class="sm" data-per="-1" aria-label="Menos">−</button><b>${H.G.perTheme}</b><button class="sm" data-per="1" aria-label="Más">+</button></div></div>
         <button class="go" id="start">Empezar partida</button></div>`}
-      <p class="muted tiny" style="margin:14px 0 0">3 vidas · 20 s por pregunta · coincidir o fallar quita una vida · los dos últimos juegan la FINAL con las vidas que les queden.</p></div></div>`;
+      <p class="muted tiny" style="margin:14px 0 0">${rulesTxt(H.G)}</p></div></div>`;
   },
   lobbyLive() {
     const ps = vals(H.room.players);
-    return ps.length ? `<div class="chips">${ps.map(p => `<span class="chip">${av(p.a, 34)}${esc(p.n)}</span>`).join("")}</div><p class="muted" style="margin:10px 0 0">${ps.length} jugador${ps.length > 1 ? "es" : ""}${ps.length < 2 ? " · hacen falta al menos 2" : ""}</p>` : `<p class="muted">Esperando a que entren los jugadores…</p>`;
+    const pe = Object.entries(H.room.players || {});
+    return ps.length ? `<div class="chips">${pe.map(([id, p]) => `<span class="chip">${av(p.a, 34)}${esc(p.n)}${cup(H.G.wins?.[id])}</span>`).join("")}</div><p class="muted" style="margin:10px 0 0">${ps.length} jugador${ps.length > 1 ? "es" : ""}${ps.length < 2 ? " · hacen falta al menos 2" : ""}</p>` : `<p class="muted">Esperando a que entren los jugadores…</p>`;
   },
   spin() {
     return `<div class="center">${wheelHTML()}<h1 id="tname" class="themename hide">${esc(THEMES[H.G.theme].n)}</h1></div>`;
@@ -505,28 +541,37 @@ const SV = {
     const label = r => r.saved ? "" : r.st === "blank" ? "Sin respuesta" : r.st === "bad" ? "No vale" : r.dup ? "Coincide" : "";
     const cards = al.map((id, i) => {
       const r = res[id], p = roster()[id], g = r.grp != null ? GC[r.grp % GC.length] : r.lost && !r.saved ? "#a3172b" : "";
-      const max = G.final ? FINAL_LIVES : LIVES;
-      return `<div class="ans ${r.lost && !r.saved ? "hit" : ""}" style="animation-delay:${i * .12}s;${g ? `--g:${g}` : ""}">${label(r) ? `<span class="tag">${label(r)}</span>` : ""}<span class="n">${av(p.a, 30)} ${esc(p.n)}</span><span class="a ${r.a ? "" : "blank"}">${r.a ? esc(r.a) : "en blanco"}</span>${hearts(p.l, max, r.lost && !r.saved)}</div>`;
+      const max = lm(G);
+      return `<div class="ans ${r.lost && !r.saved ? "hit" : ""}" style="animation-delay:${i * STEP}s;${g ? `--g:${g}` : ""}">${label(r) ? `<span class="tag">${label(r)}</span>` : r.orig ? `<span class="tag og">Respuesta original</span>` : ""}<span class="n">${av(p.a, 30)} ${esc(p.n)}</span><span class="a ${r.a ? "" : "blank"}">${r.a ? esc(r.a) : "en blanco"}</span>${hearts(p.l, max, r.lost && !r.saved)}</div>`;
     }).join("");
     const ghosts = gh.length ? `<div class="ghosts"><span class="tiny" style="font-weight:800">En segundo plano:</span>${gh.map(id => { const r = res[id]; return `<span class="gh">${av(avOf(id), 18)} ${esc(nameOf(id))}: ${r.a ? esc(r.a) : "—"} ${r.would ? "✓" : "✗"}</span>` }).join("")}</div>` : "";
-    return `${G.msg ? `<div class="msg">${esc(G.msg)}</div>` : ""}<div class="panel" style="margin-bottom:16px;padding:18px 24px">${qHead()}<h2 style="font-size:clamp(24px,3vw,38px)">${esc(G.q.t)}</h2></div>
-      <div class="cards">${cards}</div>${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), G.final, G.res)}<div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
+    const after = al.length * STEP + .2;
+    const outs = (G.outs || []).length ? `<div class="elim" style="--d:${after}s">${G.outs.map(id => `<div class="eo"><span class="x">${av(avOf(id), 150)}</span><b>${esc(nameOf(id))}</b><span class="et">Eliminado</span></div>`).join("")}</div>` : "";
+    return `<div class="panel" style="margin-bottom:16px;padding:18px 24px">${qHead()}<h2 style="font-size:clamp(24px,3vw,38px)">${esc(G.q.t)}</h2></div>
+      <div class="cards">${cards}</div>${G.msg ? `<div class="msg late" style="--d:${after}s">${esc(G.msg)}</div>` : ""}${outs}<div class="late" style="--d:${after}s">${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), lm(G), G.res, G.wins)}</div><div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">12</span> s</span></div>`;
   },
   revealLive() {
     const r = H.room.ready?.[H.G.round] || {}, al = aliveIds(); return `Listos ${al.filter(id => r[id]).length} de ${al.length}`;
   },
   final() {
-    const al = aliveIds();
-    return `<div class="final"><h1>FINAL</h1><div class="vs"><span class="vsp">${av(avOf(al[0]), 96)}${esc(nameOf(al[0]))}${hearts(roster()[al[0]].l, LIVES)}</span><i>contra</i><span class="vsp">${av(avOf(al[1]), 96)}${esc(nameOf(al[1]))}${hearts(roster()[al[1]].l, LIVES)}</span></div>
-      <p style="font-size:22px;margin-top:22px">Cada uno sigue con sus vidas. Fallar o coincidir quita una vida.<br>Las preguntas serán cada vez más difíciles.</p></div>`;
+    const G = H.G, al = aliveIds();
+    return `<div class="final"><h1>FINAL</h1><div class="vs"><span class="vsp">${av(avOf(al[0]), 96)}${esc(nameOf(al[0]))}${hearts(roster()[al[0]].l, lm(G))}</span><i>contra</i><span class="vsp">${av(avOf(al[1]), 96)}${esc(nameOf(al[1]))}${hearts(roster()[al[1]].l, lm(G))}</span></div>
+      <p style="font-size:22px;margin-top:22px">Cada uno sigue con sus vidas. Fallar o coincidir quita una vida.<br>Ahora, preguntas con pocas respuestas posibles.</p></div>`;
   },
   end() {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
     const bs = best && roster()[best].gs ? `<p class="tiny" style="font-size:17px;margin-top:6px">Mejor en segundo plano: ${esc(nameOf(best))} (${roster()[best].gs} rondas superadas)</p>` : "";
-    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${bs}
+    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${awards(G)}${bs}
       <div class="row" style="justify-content:center;margin-top:26px"><button class="go" id="again">Jugar otra vez</button>${H.viewer ? "" : `<button class="ghost" id="lobby" style="color:#fff">Volver a la sala</button>`}</div></div>`;
   }
 };
+function awards(s) {
+  const r = Object.values(s.roster || {}).sort((a, b) => (b.bs || 0) - (a.bs || 0))[0];
+  const out = [];
+  if (r && r.bs >= 2) out.push(`<div class="aw">${flame(Math.max(3, r.bs)).replace(/<b>\d+<\/b>/, `<b>${r.bs}</b>`)}<span><small>Mejor racha</small>${esc(r.n)} · ${r.bs} seguidas</span></div>`);
+  if (s.best) out.push(`<div class="aw"><span class="ogp">Original</span><span><small>Respuesta más original</small>«${esc(s.best.a)}» · ${esc(s.best.n)}</span></div>`);
+  return out.length ? `<div class="awards">${out.join("")}</div>` : "";
+}
 const TROPHY = `<svg class="trophy" viewBox="0 0 200 220" aria-hidden="true"><defs><linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#b8860b"/><stop offset=".45" stop-color="#ffe27a"/><stop offset=".6" stop-color="#ffd23f"/><stop offset="1" stop-color="#a86f00"/></linearGradient></defs>
 <g class="cup"><path d="M52 20h96v40c0 34-22 58-48 58S52 94 52 60z" fill="url(#gold)"/><path d="M52 34H28c0 30 14 44 34 46M148 34h24c0 30-14 44-34 46" stroke="url(#gold)" stroke-width="10" fill="none"/><path d="M70 30h12v36c0 12 4 22 10 28-14-4-22-16-22-30z" fill="#fff" fill-opacity=".35"/></g>
 <rect x="88" y="116" width="24" height="34" fill="url(#gold)"/><path d="M60 150h80l10 30H50z" fill="url(#gold)"/><rect x="40" y="180" width="120" height="22" rx="6" fill="#3a2a1a"/></svg>`;
@@ -540,13 +585,33 @@ function renderScreen(full) {
     app.innerHTML = SV[G.phase]();
     if (G.phase === "lobby") { const el = $("#qr"); if (el && window.QRCode) new QRCode(el, { text: location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : ""), width: 220, height: 220 }); else if (el) el.remove() }
     if (G.phase === "spin") { sfx.spin(); spinWheel(G.spinTo, 4800) }
-    if (G.phase === "reveal") ids().forEach((_, i) => setTimeout(sfx.flip, i * 120));
+    if (G.phase === "reveal") {
+      const al = ids().filter(id => !G.res?.[id]?.ghost), lost = al.some(id => G.res[id].lost && !G.res[id].saved);
+      al.forEach((_, i) => setTimeout(sfx.flip, i * STEP * 1000));
+      setTimeout(() => lost ? sfx.lose() : sfx.ok(), (al.length * STEP + .2) * 1000);
+      if ((G.outs || []).length) setTimeout(sfx.out, (al.length * STEP + .8) * 1000);
+    }
     if (G.phase === "end") confetti(true); else confetti(false);
   }
+  showReacts();
   const live = $("#live"); if (!live) return;
   live.innerHTML = G.phase === "lobby" ? SV.lobbyLive() : G.phase === "vote" ? SV.voteLive() : G.phase === "reveal" ? SV.revealLive() : liveChips();
 }
 
+// ---------- reacciones ----------
+const EMO = ["😂", "😱", "👏", "😤", "🔥"];
+const RSEEN = {}, RSTART = Date.now();
+function showReacts() {
+  Object.entries(H.room.react || {}).forEach(([pid, r]) => {
+    if (!r || !EMO.includes(r.e) || r.t <= Math.max(RSEEN[pid] || 0, RSTART)) return;
+    RSEEN[pid] = r.t;
+    const d = document.createElement("div"); d.className = "flo";
+    d.innerHTML = `<span class="fe">${r.e}</span>${av(avOf(pid), 34)}`;
+    d.style.left = (8 + Math.random() * 84) + "vw"; document.body.appendChild(d);
+    setTimeout(() => d.remove(), 3200);
+  });
+}
+const reactBar = () => `<div class="reacts">${EMO.map(e => `<button data-r="${e}" aria-label="Reaccionar ${e}">${e}</button>`).join("")}</div>`;
 // ---------- confeti ----------
 let CF = null;
 function confetti(on) {
@@ -592,6 +657,7 @@ async function join(code, name) {
   Object.assign(P, { code, pid, name });
   await net.set(`rooms/${code}/players/${pid}`, { n: name, a: P.av, t: Date.now(), u: ls.get("nc.seen", []).slice(-400) });
   sfx.join();
+  net.on(`rooms/${code}/players`, pl => { P.players = pl || {}; if (P.s?.phase === "lobby" && !P.host) renderPhone(true) });
   net.on(`rooms/${code}/state`, s => { P.s = s; P.recv = Date.now(); if (s?.q?.id) { const seen = ls.get("nc.seen", []); if (!seen.includes(s.q.id)) { seen.push(s.q.id); ls.set("nc.seen", seen.slice(-400)) } } renderPhone() });
   setInterval(phoneTick, 200);
 }
@@ -600,15 +666,15 @@ const rk = s => s.gid + ":" + s.round;
 function phoneTick() {
   const s = P.s; if (!s || !s.t) return;
   const left = P.recv + s.t - Date.now(), sec = Math.ceil(left / 1000);
-  const total = s.phase === "vote" ? T_VOTE : s.phase === "reveal" ? T_REVEAL : T_ANSWER;
-  const bar = $("#tbar"); if (bar) bar.style.transform = `scaleX(${Math.max(0, left / total)})`;
+  const total = s.phase === "vote" ? T_VOTE : s.phase === "reveal" ? T_REVEAL : tAns(s);
+  const bar = $("#tbar"); if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, left / total))})`;
   const num = $("#tnum"); if (num) num.textContent = Math.max(0, sec);
   if (s.phase === "q" && sec <= 3 && sec > 0 && sec !== P.lastSec && P.sent[rk(s)] == null) { P.lastSec = sec; sfx.tick() }
   if (s.phase === "q" && left <= 0) { const f = $("#af"); if (f) { f.querySelector("button").disabled = true } }
 }
 function phoneHead() {
   const s = P.s, me = s?.roster?.[P.pid];
-  const max = s?.final && me && me.l > 0 ? FINAL_LIVES : LIVES;
+  const max = lm(s);
   barR.innerHTML = `<button class="ghost" id="exit" style="color:#fff;padding:8px 14px;margin-right:8px">Salir</button>${soundBtn()}`;
   return `<div class="me"><span class="row" style="gap:8px">${av(P.av, 34)}${esc(P.name)}</span>${me && !me.late && (me.l > 0) ? hearts(me.l, max) : me ? `<span class="pill">Eliminado</span>` : ""}</div>`;
 }
@@ -636,24 +702,26 @@ function renderPhone(force) {
   const qr = $("#qr"); if (qr && s.phase === "lobby") { if (window.QRCode) new QRCode(qr, { text: location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : ""), width: 170, height: 170 }); else qr.remove() }
 }
 function phoneLive() { return "" }
+const playersChips = (pl, wins) => { const e = Object.entries(pl || {}); return e.length ? `<div class="chips">${e.map(([id, p]) => `<span class="chip">${av(p.a, 30)}${esc(p.n)}${cup(wins?.[id])}</span>`).join("")}</div><p class="muted tiny" style="margin:8px 0 0">${e.length} jugador${e.length > 1 ? "es" : ""}</p>` : "" };
 function hostLobby() {
   const base = location.origin + location.pathname, mk = MOCK ? "&mock" : "";
   const ps = vals(H.room.players);
   return `<div class="panel center"><div class="muted" style="font-weight:800">Código de la sala</div><div class="code" style="font-size:56px">${esc(H.code)}</div>
     <div id="qr" style="display:flex;justify-content:center;margin:8px 0"></div><div class="url tiny">${esc((base + "?sala=" + H.code).replace(/^https?:\/\//, ""))}</div></div>
-    <div class="panel"><h2>Jugadores</h2>${ps.length ? `<div class="chips">${ps.map(p => `<span class="chip">${av(p.a, 30)}${esc(p.n)}</span>`).join("")}</div>` : ""}
+    <div class="panel"><h2>Jugadores</h2>${playersChips(H.room.players, H.G.wins)}
+    ${settingsHTML()}
     <button class="go" id="start" style="width:100%;margin-top:16px" ${ps.length < 2 ? "disabled" : ""}>${ps.length < 2 ? "Hacen falta 2 jugadores" : "Empezar partida"}</button>
     <p class="muted tiny" style="margin:12px 0 0">Deja esta pantalla abierta: tu móvil dirige la partida.</p>
     <p class="muted tiny" style="margin:6px 0 0">¿Tele u ordenador? Abre <b>${esc((base + "?ver=" + H.code).replace(/^https?:\/\//, ""))}</b>${mk ? "&amp;mock" : ""}</p></div>`;
 }
 const PV = {
-  lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div>`,
+  lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div><div class="panel"><h2>Jugadores</h2>${playersChips(P.players, P.s?.wins)}</div>`,
   spin: s => `<div class="center pwheel">${wheelHTML()}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
   final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Fallar o coincidir quita una vida." : "Sigues jugando en segundo plano."}</p></div>`,
   q: (s, me) => {
     const mine = P.sent[rk(s)];
     const head = `<div class="panel"><div class="row" style="gap:10px;margin-bottom:10px">${tile(s.q.theme, 40)}<b>${esc(THEMES[s.q.theme].n)}</b></div><h1 class="phq">${esc(s.q.t)}</h1><div class="timer"><i id="tbar"></i></div>`;
-    if (mine != null) return head + `<div class="state" style="margin-top:14px">Enviada</div><p class="center" style="font-size:22px;font-weight:800;margin:0">«${esc(mine || "en blanco")}»</p><p class="muted center">Espera a que respondan los demás.</p></div>`;
+    if (mine != null) return head + `<div class="state" style="margin-top:14px">Enviada</div><p class="center" style="font-size:22px;font-weight:800;margin:0">«${esc(mine || "en blanco")}»</p><p class="muted center">Espera a que respondan los demás.</p></div>${reactBar()}`;
     return head + `<form id="af"><input id="ai" type="text" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Algo que nadie más diga"><button class="go" style="width:100%;margin-top:12px">Enviar</button></form></div>`;
   },
   vote: (s, me) => {
@@ -663,7 +731,7 @@ const PV = {
     if (own) h += `<p style="font-weight:800">Tu respuesta «${esc(own.a)}» no está en la lista: la están votando los demás.${own.pids.length > 1 ? " (También la dijo alguien más.)" : ""}</p>`;
     h += mine.map(d => { const v = P.voted[rk(s) + ":" + d.pid]; return `<div style="margin-top:16px"><div style="font:800 26px 'Baloo 2'">«${esc(d.a)}»</div>${v != null ? `<p class="muted" style="margin:6px 0 0">Has votado ${v ? "sí" : "no"}.</p>` : `<div class="vbtn"><button class="yes" data-v="1" data-p="${d.pid}">Sí vale</button><button class="no" data-v="0" data-p="${d.pid}">No vale</button></div>`}</div>` }).join("");
     if (!mine.length && !own) h += `<p class="muted">Los demás están votando unas respuestas dudosas.</p>`;
-    return h + `<div class="timer"><i id="tbar"></i></div></div>`;
+    return h + `<div class="timer"><i id="tbar"></i></div></div>${reactBar()}`;
   },
   reveal: (s, me) => {
     const r = s.res?.[P.pid]; if (!r || !me) return `<div class="panel center"><div class="state">Mira la pantalla</div></div>`;
@@ -674,13 +742,14 @@ const PV = {
     else if (!r.lost) { cls = "good"; title = "¡Superada!"; txt = "Conservas tus vidas." }
     else { cls = "bad"; title = me.l <= 0 ? "Sin vidas" : "−1 vida"; txt = r.st === "blank" ? "No respondiste a tiempo." : r.st === "bad" ? "Tu respuesta no es válida." : `Coincidiste con ${esc(names(r.dup))}.`; if (me.l <= 0) txt += " Sigues jugando en segundo plano." }
     const rd = P.ready[rk(s)];
-    return `<div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>
+    if (r.orig && !r.ghost) txt += `<br><span class="ogp big">Respuesta original</span>`;
+    return `<div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>${reactBar()}
       <button class="go" id="ready" style="width:100%;margin-top:16px" ${rd ? "disabled" : ""}>${rd ? "Esperando a los demás…" : "Listo"}</button>
       <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">12</span> s.</p>
-      <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, s.final, s.res)}</div>`;
+      <div class="panel" style="padding:14px 16px;margin-top:6px">${boardHTML(s.roster, lm(s), s.res, s.wins)}</div>`;
   },
   end: (s, me) => { const w = s.roster?.[s.winner] || {}, mine = s.winner === P.pid;
-    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>
+    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>${awards(s)}
       <button class="go" id="pagain" style="width:100%;margin-top:18px">Jugar otra vez</button></div>` }
 };
 
@@ -688,7 +757,7 @@ const PV = {
 function home(msg) {
   const code = (params.get("sala") || "").toUpperCase();
   barR.innerHTML = "";
-  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga.</p><p class="tiny" style="opacity:.6;margin:4px 0 0">versión ${VERSION}</p></div>
+  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga.</p></div>
   <div class="home">
     <form class="panel" id="jf"><h2>Unirme a una partida</h2>
       <label for="jc" style="font-weight:800">Código de la sala</label><input id="jc" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800">
@@ -719,10 +788,17 @@ document.addEventListener("click", e => {
   if (b.id === "createplay") return createRoom(true);
   if (b.id === "watch") return watch($("#jc").value);
   if (b.id === "start") return startGame();
+  if ((b.dataset.lives || b.dataset.tans) && H.G?.phase === "lobby" && !H.viewer) {
+    const G = H.G;
+    if (b.dataset.lives) G.lives = Math.max(2, Math.min(5, G.lives + +b.dataset.lives));
+    if (b.dataset.tans) G.tans = TANS[Math.max(0, Math.min(TANS.length - 1, TANS.indexOf(G.tans) + +b.dataset.tans))];
+    publish(); return H.headless ? renderPhone(true) : renderScreen(true);
+  }
   if (b.dataset.per) { H.G.perTheme = Math.max(1, Math.min(8, H.G.perTheme + +b.dataset.per)); ls.set("nc.per", H.G.perTheme); publish(); return renderScreen(true) }
   if (b.id === "again") { if (H.viewer) { b.disabled = true; return net.set(R("cmd/again"), Date.now()) } return startGame() }
   if (b.id === "pagain" && P.code) { b.disabled = true; b.textContent = "¡Vamos!"; return net.set(PR("cmd/again"), Date.now()) }
   if (b.id === "lobby") { H.G.phase = "lobby"; H.G.roster = {}; return phase("lobby", 0) }
+  if (b.dataset.r && P.code && EMO.includes(b.dataset.r)) { if (Date.now() - (P.lastR || 0) < 700) return; P.lastR = Date.now(); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); return net.set(PR(`react/${P.pid}`), { e: b.dataset.r, t: Date.now() }) }
   if (b.dataset.v && P.s) { const s = P.s; P.voted[rk(s) + ":" + b.dataset.p] = +b.dataset.v; net.set(PR(`votes/${s.round}/${b.dataset.p}/${P.pid}`), +b.dataset.v); return renderPhone(true) }
   if (b.id === "ready" && P.s) { P.ready[rk(P.s)] = 1; net.set(PR(`ready/${P.s.round}/${P.pid}`), 1); return renderPhone(true) }
 });
