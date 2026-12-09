@@ -47,6 +47,7 @@ function ruleOk(rule, raw) {
 }
 
 // ---------------- banco de preguntas ----------------
+const VERSION = 9;
 const QD = window.QDATA;
 const THEMES = {}; QD.themes.forEach(t => THEMES[t.k] = t);
 THEMES.fin = { k: "fin", n: "FINAL", c: "#d4a017" };
@@ -61,6 +62,7 @@ function parseLine(line, theme, final) {
 }
 const BANK = {}; QD.themes.forEach(t => BANK[t.k] = t.q.trim().split("\n").map(l => l.trim()).filter(Boolean).map(l => parseLine(l, t.k)));
 const FINALQ = QD.final.trim().split("\n").map(l => l.trim()).filter(Boolean).map(l => parseLine(l, "fin", true));
+const FINAL_POOL = [...FINALQ, ...Object.values(BANK).flat().filter(q => !q.open && !q.rule && q.p <= 6 && q.groups.length <= 12)];
 const QBYID = {}; [...Object.values(BANK).flat(), ...FINALQ].forEach(q => QBYID[q.id] = q);
 function check(q, raw) {
   raw = String(raw || "").trim();
@@ -291,7 +293,7 @@ function startGame() {
   const list = Object.entries(players);
   if (list.length < 2) return;
   unlock(); hs.q();
-  G.roster = {}; list.forEach(([id, p]) => G.roster[id] = { n: p.n, a: p.a || 0, l: LIVES, gs: 0 });
+  G.roster = {}; list.forEach(([id, p]) => { G.roster[id] = { n: p.n, a: p.a || 0, l: LIVES, gs: 0 }; vals(p.u).forEach(q => QBYID[q] && H.used.add(q)) });
   G.gid = uid();
   Object.assign(G, { round: 0, final: false, fround: 0, winner: null, pending: false, msg: "", res: null, doubts: [], block: 0 });
   net.remove(R("ans")); net.remove(R("votes")); net.remove(R("ready"));
@@ -308,17 +310,20 @@ function spin() {
 function pickQ() {
   const G = H.G;
   if (G.final) {
-    const lvl = Math.min(3, 1 + Math.floor(G.fround / 3));
-    let pool = FINALQ.filter(q => !H.used.has(q.id));
-    if (!pool.length) { FINALQ.forEach(q => H.used.delete(q.id)); pool = FINALQ.slice() }
-    const byL = pool.filter(q => q.lvl === lvl);
-    return shuffle(byL.length ? byL : pool)[0];
+    // final: al azar, de las preguntas propias y de las cerradas con pocas respuestas
+    let pool = FINAL_POOL.filter(q => !H.used.has(q.id));
+    if (!pool.length) { FINAL_POOL.forEach(q => H.used.delete(q.id)); pool = FINAL_POOL.slice() }
+    return pool[Math.random() * pool.length | 0];
   }
   const n = aliveIds().length, lo = n + 1, hi = n * 2 + 1, mid = (lo + hi) / 2;
   let pool = BANK[G.theme].filter(q => !H.used.has(q.id));
   if (!pool.length) { BANK[G.theme].forEach(q => H.used.delete(q.id)); pool = BANK[G.theme].slice() }
-  const ok = pool.filter(q => q.p >= lo && q.p <= hi);
-  return ok.length ? shuffle(ok)[0] : pool.sort((a, b) => Math.abs(a.p - mid) - Math.abs(b.p - mid))[0];
+  let ok = pool.filter(q => q.p >= lo && q.p <= hi);
+  // cuantos menos jugadores, más preguntas cerradas
+  const closedShare = n <= 3 ? 1 : n <= 4 ? .8 : n <= 6 ? .5 : .3;
+  const cl = ok.filter(q => !q.open), op = ok.filter(q => q.open);
+  if (cl.length && op.length) ok = Math.random() < closedShare ? cl : op;
+  return ok.length ? ok[Math.random() * ok.length | 0] : pool.sort((a, b) => Math.abs(a.p - mid) - Math.abs(b.p - mid))[0];
 }
 function ask() {
   const G = H.G, q = pickQ();
@@ -585,9 +590,9 @@ async function join(code, name) {
   } else { name = ps[pid].n; if (ps[pid].a != null) { P.av = ps[pid].a; ls.set("nc.av", P.av) } }
   ls.set("nc.pid." + code, pid); ls.set("nc.name", name); ls.set("nc.cur", { code, name, t: Date.now() });
   Object.assign(P, { code, pid, name });
-  await net.set(`rooms/${code}/players/${pid}`, { n: name, a: P.av, t: Date.now() });
+  await net.set(`rooms/${code}/players/${pid}`, { n: name, a: P.av, t: Date.now(), u: ls.get("nc.seen", []).slice(-400) });
   sfx.join();
-  net.on(`rooms/${code}/state`, s => { P.s = s; P.recv = Date.now(); renderPhone() });
+  net.on(`rooms/${code}/state`, s => { P.s = s; P.recv = Date.now(); if (s?.q?.id) { const seen = ls.get("nc.seen", []); if (!seen.includes(s.q.id)) { seen.push(s.q.id); ls.set("nc.seen", seen.slice(-400)) } } renderPhone() });
   setInterval(phoneTick, 200);
 }
 const PR = p => `rooms/${P.code}/${p}`;
@@ -683,7 +688,7 @@ const PV = {
 function home(msg) {
   const code = (params.get("sala") || "").toUpperCase();
   barR.innerHTML = "";
-  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga.</p></div>
+  app.innerHTML = `<div class="hero"><h1>Rebuscados</h1><p>Responde algo que encaje… y que nadie más diga.</p><p class="tiny" style="opacity:.6;margin:4px 0 0">versión ${VERSION}</p></div>
   <div class="home">
     <form class="panel" id="jf"><h2>Unirme a una partida</h2>
       <label for="jc" style="font-weight:800">Código de la sala</label><input id="jc" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800">
