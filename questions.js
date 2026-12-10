@@ -391,7 +391,7 @@ themes: [
 5|Un ingrediente del sándwich mixto|pan/pan de molde;jamón/jamón york;queso;mantequilla
 4|Un cubierto|tenedor;cuchillo;cuchara;cucharilla/cucharita;palillos
 5|Una parte del día|mañana;mediodía;tarde;noche;madrugada;amanecer;atardecer
-4|Una habitación de la casa|cocina;baño;salón;dormitorio/habitación;comedor;pasillo;terraza;despacho;trastero;garaje
+4|Una habitación de la casa|cocina;baño/cuarto de baño/aseo/servicio;salón/sala de estar;dormitorio/habitación/cuarto;comedor;pasillo;terraza/balcón;despacho/estudio;trastero;garaje;sótano;desván/buhardilla;azotea;patio;lavadero;recibidor/entrada/hall;vestidor;despensa;cuarto de juegos;bodega
 5|Una talla de ropa|xs;s;m;l;xl;xxl
 `}
 ],
@@ -403,15 +403,9 @@ final: `
 1|Un hueso de la pierna|fémur;tibia;peroné;rótula
 1|Una comunidad autónoma uniprovincial|madrid/comunidad de madrid;asturias;cantabria;la rioja/rioja;navarra;murcia/región de murcia;baleares/islas baleares
 1|Un mes que tenga 30 días|abril;junio;septiembre/setiembre;noviembre
-1|Un color primario|rojo;azul;amarillo;cian;magenta;verde
 1|Una capital de comunidad autónoma|sevilla;zaragoza;oviedo;palma/palma de mallorca;santa cruz de tenerife;las palmas/las palmas de gran canaria;santander;valladolid;toledo;barcelona;valencia;mérida;santiago de compostela/santiago;madrid;murcia;pamplona/iruña;vitoria/vitoria gasteiz/gasteiz;logroño;ceuta;melilla
-1|Un color del arcoíris|rojo;naranja;amarillo;verde;azul;añil/índigo;violeta/morado;celeste/azul claro
-1|Un océano|pacífico;atlántico;índico;ártico/glacial ártico;antártico/austral/glacial antártico
-1|Un continente|europa;asia;áfrica;américa;oceanía;antártida/antártica;australia;centroamérica;américa del norte/norteamérica;américa del sur/sudamérica/suramérica
 1|Un planeta rocoso|mercurio;venus;tierra;marte
-1|Un sentido del cuerpo humano|vista;oído;olfato;gusto;tacto
 1|Un mar u océano que baña España|mediterráneo;cantábrico;atlántico;mar de alborán/alborán;mar balear/balear
-1|Una pieza del ajedrez|rey;reina/dama;torre;alfil;caballo;peón
 1|Una letra que sea número romano|i;v;x;l;c;d;m
 1|Una provincia que limite con Madrid|ávila;segovia;guadalajara;cuenca;toledo
 1|Un país que limite con Italia|francia;suiza;austria;eslovenia;san marino;vaticano/ciudad del vaticano
@@ -422,7 +416,6 @@ final: `
 1|Una isla balear|mallorca;menorca;ibiza;formentera;cabrera;dragonera
 1|Un ingrediente del gazpacho|tomate;pepino;pimiento;ajo;aceite/aceite de oliva;vinagre;sal;pan;agua;cebolla;comino
 1|Un ingrediente de la tortilla de patatas|huevo;patata;cebolla;aceite/aceite de oliva;sal
-1|Un dedo de la mano|pulgar;índice;corazón/medio;anular;meñique
 1|Un sabor básico|dulce;salado;amargo;ácido;umami
 1|Un múltiplo de 7 menor que 50|7;14;21;28;35;42;49
 1|Un tipo de triángulo|equilátero;isósceles;escaleno;rectángulo;acutángulo;obtusángulo
@@ -434,8 +427,6 @@ final: `
 1|Una casa de Hogwarts|gryffindor;slytherin;ravenclaw;hufflepuff
 1|Un miembro de los Beatles|john lennon/lennon;paul mccartney/mccartney;george harrison/harrison;ringo starr/ringo;pete best;stuart sutcliffe
 1|Una tortuga ninja|leonardo;donatello;raphael/rafael;michelangelo/miguel ángel
-1|Un rey mago|melchor;gaspar;baltasar
-1|Un estilo de natación|crol/libre;espalda;braza;mariposa;estilos
 1|Un planeta con nombre de dios romano|mercurio;venus;marte;júpiter;saturno;neptuno
 1|Una provincia de Galicia o Asturias|a coruña/la coruña/coruña;lugo;ourense/orense;pontevedra;asturias
 1|Una provincia de Aragón o de Extremadura|huesca;zaragoza;teruel;cáceres;badajoz
@@ -484,21 +475,13 @@ final: `
 3|Un escritor de la Generación del 27|federico garcía lorca/lorca;rafael alberti/alberti;luis cernuda/cernuda;jorge guillén/guillén;pedro salinas/salinas;dámaso alonso;gerardo diego;vicente aleixandre/aleixandre;manuel altolaguirre/altolaguirre;emilio prados/prados;miguel hernández;josé bergamín;concha méndez;maría teresa león;rosa chacel;ernestina de champourcín;josefina de la torre
 3|Un hueso del oído|martillo;yunque;estribo
 3|Un componente de Queen|freddie mercury/mercury;brian may;roger taylor;john deacon
-1|Un cubierto|tenedor;cuchillo;cuchara;cucharilla/cucharita;palillos;tenedor de postre;cuchillo de pescado;pala de pescado
-1|Un color de las fichas del parchís|rojo;amarillo;verde;azul
-1|Un color del semáforo|rojo;amarillo/ámbar/naranja;verde
-1|Un día laborable|lunes;martes;miércoles;jueves;viernes
-1|Un mes en el que haya días de verano|junio;julio;agosto;septiembre
-1|Un mes en el que haya días de invierno|diciembre;enero;febrero;marzo
 1|Un personaje de Friends|rachel;monica;phoebe;joey;chandler;ross;gunther;janice;mike;emily;ben;carol;susan;richard;emma
 1|Una Spice Girl|posh/victoria beckham/victoria;scary/mel b;sporty/mel c;baby/emma bunton/emma;ginger/geri halliwell/geri
 1|Un miembro de One Direction|harry styles/harry;niall horan/niall;liam payne/liam;louis tomlinson/louis;zayn malik/zayn
-1|Un Teletubbie|tinky winky;dipsy;laa-laa/lala/la la;po
 1|Un miembro de la familia Simpson|homer;marge;bart;lisa;maggie;abe/abuelo simpson/abuelo;mona;patty;selma;herb
 1|Un hermano Marx|groucho;harpo;chico;zeppo;gummo
 1|Un miembro de la familia Addams|gomez/gómez;morticia;miércoles/wednesday;pugsley;tío fétido/fétido/fester;abuela;largo;cosa;primo eso/primo itt
 1|Un fantasma de Pac-Man|blinky;pinky;inky;clyde
-1|Una de las Supernenas|pétalo/blossom;burbuja/bubbles;cactus/bellota/buttercup
 1|Un Pokémon inicial de la primera generación|bulbasaur;charmander;squirtle;pikachu;eevee
 1|Un integrante de Mecano|ana torroja;nacho cano;josé maría cano
 1|Un miembro de la Comunidad del Anillo|frodo;sam/samsagaz;merry;pippin;gandalf;aragorn;legolas;gimli;boromir
@@ -512,14 +495,10 @@ final: `
 1|Un deporte olímpico de raqueta|tenis;bádminton;tenis de mesa/ping pong;pádel
 1|Un equipo de fútbol vasco que haya jugado en Primera|athletic/athletic club/athletic de bilbao;real sociedad;alavés/deportivo alavés;eibar
 1|Un equipo de fútbol de Madrid que haya jugado en Primera|real madrid;atlético de madrid/atlético;rayo vallecano/rayo;getafe;leganés
-1|Una comida del día|desayuno;almuerzo;comida;merienda;cena;brunch;aperitivo;recena;tentempié
-1|Un palo de la baraja española|oros;copas;espadas;bastos
-1|Una figura de la baraja española|sota;caballo;rey;as
 1|Una red social o app de Meta|facebook;instagram;whatsapp;threads;messenger
 1|Un producto de Apple|iphone;ipad;mac/macbook;imac;apple watch/watch;airpods;ipod;apple tv;homepod;vision pro;mac mini;mac pro;macbook air;macbook pro;ipad pro;ipad mini;pencil/apple pencil
 1|Una consola de PlayStation|playstation/ps1/play 1/play station;ps2/play 2/playstation 2;ps3/play 3/playstation 3;ps4/play 4/playstation 4;ps5/play 5/playstation 5;psp;ps vita/vita
 1|Una consola de Nintendo|nes;super nintendo/snes;nintendo 64/n64;gamecube;wii;wii u;switch/nintendo switch;switch 2/nintendo switch 2;game boy;game boy color;game boy advance;nintendo ds/ds;3ds/nintendo 3ds;virtual boy;game & watch
-1|Un color de la bandera de Estados Unidos|rojo;blanco;azul
 1|Un ingrediente del cocido madrileño|garbanzos;tocino;chorizo;morcilla;gallina;pollo;ternera;hueso de jamón/hueso;repollo/col;zanahoria;patata;fideos;puerro;apio;nabo;jamón;cebolla
 1|Un ingrediente de la sangría|vino/vino tinto;fruta;naranja;limón;melocotón;manzana;azúcar;canela;gaseosa;refresco de limón;hielo;brandy/coñac;licor;ron;vodka;cointreau;piña;fresa;plátano;agua
 1|Un ingrediente del salmorejo|tomate;pan;aceite/aceite de oliva;ajo;sal;huevo;jamón/jamón serrano;vinagre
@@ -530,5 +509,29 @@ final: `
 1|Un electrodoméstico de la cocina que sea grande|nevera/frigorífico;horno;lavavajillas;microondas;congelador;vitrocerámica/placa;campana/campana extractora;lavadora;secadora
 1|Una parte de un zapato|suela;cordones;tacón;puntera;plantilla;lengüeta;talón/contrafuerte;ojales;hebilla;velcro;empeine;forro;costura;horma
 1|Una parte del árbol|raíz;tronco;rama;hoja;fruto;flor;corteza;copa;semilla;yema;savia;anillo
+1|Un satélite de Júpiter|ío/io;europa;ganímedes;calisto
+1|Un planeta enano|plutón;ceres;eris;haumea;makemake
+1|Una capital de un país africano del Mediterráneo|rabat;argel;túnez;trípoli;el cairo/cairo
+1|Un río español que desemboque en el Mediterráneo|ebro;júcar;segura;turia;llobregat;ter;mijares;guadalhorce;almanzora;fluvià;besós;guadalfeo
+1|Una capital de provincia de Castilla y León|león;burgos;palencia;valladolid;zamora;salamanca;ávila;segovia;soria
+1|Un hueso del brazo|húmero;cúbito/ulna;radio
+1|Un metal alcalino|litio;sodio;potasio;rubidio;cesio;francio
+1|Un emperador romano del siglo I|augusto/octavio/octavio augusto;tiberio;calígula;claudio;nerón;galba;otón;vitelio;vespasiano;tito;domiciano
+1|Un compositor del Barroco|bach;vivaldi;händel/haendel/handel;telemann;scarlatti;purcell;corelli;monteverdi;pachelbel;rameau;lully;albinoni
+1|Un pintor del Renacimiento italiano|leonardo/leonardo da vinci/da vinci;miguel ángel;rafael;botticelli;tiziano;masaccio;mantegna;tintoretto;veronés;giorgione;perugino;fra angelico
+1|Una obra de Cervantes|don quijote/el quijote/quijote;novelas ejemplares;la galatea/galatea;los trabajos de persiles y sigismunda/persiles;la numancia/numancia;rinconete y cortadillo;el licenciado vidriera;entremeses;viaje del parnaso;el coloquio de los perros
+1|Un país de habla portuguesa|portugal;brasil;angola;mozambique;cabo verde;guinea-bisáu/guinea bissau;santo tomé y príncipe;timor oriental;guinea ecuatorial
+1|Un estado de Estados Unidos que empiece por «N»|nevada;nebraska;nueva york;nuevo méxico;nueva jersey;nuevo hampshire
+1|Una capital de Centroamérica|guatemala/ciudad de guatemala;belmopán;tegucigalpa;san salvador;managua;san josé;panamá/ciudad de panamá
+1|Un hueso del cráneo|frontal;parietal;temporal;occipital;esfenoides;etmoides;maxilar;mandíbula;nasal;cigomático/malar;lagrimal;vómer
+1|Un tipo de nube|cúmulo;cirro;estrato;nimbo;cumulonimbo;nimbostrato;altocúmulo;altoestrato;cirrocúmulo;cirrostrato;estratocúmulo
+1|Una capa de la atmósfera|troposfera;estratosfera;mesosfera;termosfera;exosfera;ionosfera;ozonosfera
+1|Un órgano del aparato digestivo|boca;faringe;esófago;estómago;intestino delgado;intestino grueso;hígado;páncreas;vesícula biliar;recto;ano;duodeno
+1|Una lengua cooficial en España|catalán;gallego;euskera/vasco;valenciano;aranés/occitano
+1|Un país de la antigua Yugoslavia|serbia;croacia;eslovenia;bosnia/bosnia y herzegovina;montenegro;macedonia/macedonia del norte;kosovo
+1|Un autor del Siglo de Oro español|cervantes;lope de vega/lope;quevedo;góngora;calderón/calderón de la barca;tirso de molina;garcilaso/garcilaso de la vega;san juan de la cruz;santa teresa/santa teresa de jesús;fray luis de león;gracián;ruiz de alarcón
+1|Un dios egipcio|ra;osiris;isis;horus;anubis;set;thot;amón;ptah;hathor;bastet;sobek
+1|Un dios nórdico|odín;thor;loki;freya;frigg;balder;tyr;heimdall;hela;njord;frey;bragi
+1|Una cordillera o sistema montañoso de España|pirineos;sistema central;sistema ibérico;cordillera cantábrica;sierra morena;sistemas béticos/cordillera bética/sierra nevada;montes de toledo;cordillera costero-catalana/cordillera costero catalana
 `
 };
