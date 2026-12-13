@@ -6,7 +6,7 @@ const app = $("#app"), barR = $("#barR");
 const params = new URLSearchParams(location.search);
 const MOCK = params.has("mock");
 const SP = params.has("fast") ? .3 : 1;
-const T_ANSWER = 20000 * SP, T_VOTE = 10000 * SP, T_TEACH = 30000 * SP, T_REVEAL = 15000 * SP, T_SPIN = 5600, T_FINAL = 5500 * SP, LIVES = 3, FINAL_LIVES = 3;
+const T_ANSWER = 20000 * SP, T_VOTE = 10000 * SP, T_TEACH = 30000 * SP, T_REVEAL = 17000 * SP, T_SPIN = 5600, T_CD = 2600, T_FINAL = 5500 * SP, LIVES = 3, FINAL_LIVES = 3;
 
 // ---------------- utilidades ----------------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -53,10 +53,10 @@ THEMES.fin = { k: "fin", n: "FINAL", c: "#d4a017" };
 function parseLine(line, theme, final, pre = theme) {
   const i1 = line.indexOf("|"), i2 = line.indexOf("|", i1 + 1);
   const ps = line.slice(0, i1), p = parseInt(ps), t = line.slice(i1 + 1, i2).trim(), a = line.slice(i2 + 1).trim();
-  const q = { id: pre + ":" + t, t, p, lvl: final ? p : 0, theme, open: !final && ps.includes("*") };
+  const q = { id: pre + ":" + t, t, p, lvl: final ? p : 0, theme, open: !final && ps.includes("*"), exact: ps.includes("=") };
   if (a.startsWith("~")) q.rule = a.slice(1);
   else q.groups = a.split(";").map(g => g.split("/").map(x => x.trim()).filter(Boolean)).filter(g => g.length)
-    .map(g => ({ c: key(g[0]), alts: g.map(x => ({ k: key(x), s: " " + words(x).join(" ") + " " })) }));
+    .map(g => ({ c: key(g[0]), alts: g.map(x => ({ r: x, k: key(x), s: " " + words(x).join(" ") + " " })) }));
   return q;
 }
 // dos bancos: el normal y el del modo clase. En el de clase, "p" (respuestas típicas) marca el tamaño real de la pregunta
@@ -73,10 +73,16 @@ function buildBank(D, clase) {
 const MODES = { normal: buildBank(QD), clase: window.QDATA_CLASE ? buildBank(window.QDATA_CLASE, true) : buildBank(QD) };
 const MD = m => MODES[m] || MODES.normal;
 // diccionario con todas las respuestas del juego: sirve para distinguir una respuesta dudosa (palabra real) de una incorrecta
-const KNOWN = new Set(); Object.values(QBYID_SRC()).forEach(q => (q.groups || []).forEach(g => g.alts.forEach(a => KNOWN.add(a.k))));
-const KNOWNL = [...KNOWN];
+const KNOWN = new Set(), KTH = {};
+Object.values(QBYID_SRC()).forEach(q => (q.groups || []).forEach(g => g.alts.forEach(a => { KNOWN.add(a.k); (KTH[q.theme] = KTH[q.theme] || new Set()).add(a.k) })));
+const KTHL = {}; Object.entries(KTH).forEach(([k, v]) => KTHL[k] = [...v]); const KNOWNL = [...KNOWN];
 function QBYID_SRC() { const o = {}; Object.values(MODES).forEach(M => [...Object.values(M.BANK).flat(), ...M.FINALQ].forEach(q => o[q.id] = q)); return o }
-const known = raw => { const k = key(raw); return KNOWN.has(k) || (k.length >= 5 && KNOWNL.some(x => same(k, x))) };
+// dudosa = palabra real del mismo tema (en la final, de cualquier tema). Las preguntas cerradas (=) nunca tienen dudosas
+const known = (raw, q) => {
+  if (!q || q.exact) return false;
+  const k = key(raw), set = q.theme === "fin" ? KNOWN : KTH[q.theme], list = q.theme === "fin" ? KNOWNL : KTHL[q.theme];
+  return !!set && (set.has(k) || (k.length >= 7 && list.some(x => x.length >= 7 && lev(k, x) <= 1)));
+};
 const QBYID = {}; Object.values(MODES).forEach(M => [...Object.values(M.BANK).flat(), ...M.FINALQ].forEach(q => QBYID[q.id] = q));
 function check(q, raw) {
   raw = String(raw || "").trim();
@@ -109,7 +115,8 @@ const GLYPH = {
 };
 const tile = (k, s = 56) => `<span class="tile" style="width:${s}px;height:${s}px;background:${THEMES[k].c}"><svg viewBox="0 0 64 64" aria-hidden="true">${GLYPH[k]}</svg></span>`;
 const HP = '<path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.5 1.2 5.3 3.1 1.8-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/>';
-const hearts = (l, max, lose) => `<span class="hearts" aria-label="${l} vidas">${Array.from({ length: max }, (_, i) => `<svg viewBox="0 0 24 24" class="${lose && i === l ? "lose" : i >= l ? "off" : ""}">${HP}</svg>`).join("")}</span>`;
+// solo se ven las vidas que quedan; la que se acaba de perder sale con una animación y desaparece
+const hearts = (l, max, lose) => { l = Math.max(0, l); return `<span class="hearts" aria-label="${l} vidas">${Array.from({ length: l + (lose ? 1 : 0) }, (_, i) => `<svg viewBox="0 0 24 24" class="${lose && i === l ? "lose" : ""}">${HP}</svg>`).join("")}</span>` };
 const GC = ["#1f6feb", "#7048e8", "#0f9d9a", "#e8590c", "#c2185b", "#2f9e5b", "#6d4c41", "#5c6bc0"];
 
 // ---------------- sonido (sutil, sin música) ----------------
@@ -130,6 +137,8 @@ const sfx = {
   ok: () => { tone(660, .12, { v: .04 }); tone(990, .2, { v: .035, at: .09 }) },
   lose: () => tone(330, .35, { type: "triangle", v: .06, to: 165 }),
   out: () => { tone(280, .3, { type: "triangle", v: .06, to: 140 }); tone(190, .5, { type: "triangle", v: .05, at: .22, to: 95 }) },
+  tick: () => tone(660, .12, { v: .05 }),
+  go: () => { tone(880, .25, { v: .05 }); tone(1320, .3, { v: .03, at: .08 }) },
   spin: () => { for (let i = 0; i < 16; i++) tone(1000, .02, { v: .02, at: (i * i) * .017 }) },
   vote: () => { tone(740, .07, { v: .035 }); tone(740, .07, { v: .035, at: .12 }) },
   q: () => tone(520, .18, { v: .035, to: 780 }),
@@ -140,28 +149,49 @@ const SPK = on => on ? '<svg viewBox="0 0 24 24" width="22" height="22" aria-hid
 function soundBtn() { return `<button class="ghost sm snd" id="snd" style="color:#fff" aria-label="${SND.on ? "Quitar sonido" : "Poner sonido"}" aria-pressed="${SND.on}">${SPK(SND.on)}</button>` }
 // ---------------- iconos de jugador (15) ----------------
 const INK = "#1d1412";
-const eye = (x, y, r = 4, px = .8, py = .5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="1.3"/><circle cx="${x + px}" cy="${y + py}" r="${(r * .48).toFixed(1)}" fill="${INK}"/>`;
+let MOOD = "";
+// ojos según el ánimo: normal, contento (ok), triste (sad) o eliminado (out)
+const eye = (x, y, r = 4, px = .8, py = .5) => {
+  const w = Math.max(1.8, r * .5);
+  if (MOOD === "ok") return `<path d="M${x - r} ${y + r * .35}q${r} ${-r * 1.7} ${2 * r} 0" stroke="${INK}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+  if (MOOD === "out") { const d = r * .75; return `<path d="M${x - d} ${y - d}l${2 * d} ${2 * d}M${x + d} ${y - d}l${-2 * d} ${2 * d}" stroke="${INK}" stroke-width="${w}" stroke-linecap="round"/>` }
+  const o = `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="1.6"/>`;
+  if (MOOD === "sad") { const s = x < 24 ? 1 : -1; return o + `<circle cx="${x}" cy="${y + r * .4}" r="${(r * .5).toFixed(1)}" fill="${INK}"/><path d="M${x - r * s} ${y - r - .5}L${x + r * s} ${y - r - 2.8}" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>` }
+  return o + `<circle cx="${x + px}" cy="${y + py}" r="${(r * .5).toFixed(1)}" fill="${INK}"/><circle cx="${x + px - r * .25}" cy="${y + py - r * .3}" r="${(r * .17).toFixed(1)}" fill="#fff"/>`;
+};
 const eyes = (y, d = 6, r, px, py) => eye(24 - d, y, r, px, py) + eye(24 + d, y, r, px, py);
 const ln = (d, w = 1.5, c = INK) => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
 const mane = Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<circle cx="${(24 + 16 * Math.cos(a)).toFixed(1)}" cy="${(25 + 16 * Math.sin(a)).toFixed(1)}" r="5.5" fill="#d9480f"/>` }).join("");
 const AV = [
-  { n: "Gato", c: "#ffe3c2", g: `<path d="M10 24L11 7l11 9zM38 24L37 7l-11 9z" fill="#f08c00"/><path d="M13 19l.6-8 6 5zM35 19l-.6-8-6 5z" fill="#ffa8a8"/><ellipse cx="24" cy="29" rx="15" ry="13" fill="#f08c00"/>${ln("M24 16.5v4M20 17.5l1 3.5M28 17.5l-1 3.5", 2, "#d9480f")}${eyes(26, 6.5, 4.4, 1.3, .3)}<path d="M22 31.5h4l-2 2.4z" fill="#e64980"/>${ln("M20 35.5q2 2 4 0q2 2 4 0")}${ln("M8 31l7 1M8 35l7-1M40 31l-7 1M40 35l-7-1", 1.1)}` },
-  { n: "Perro", c: "#cfe8ff", g: `<ellipse cx="11" cy="25" rx="5" ry="10.5" transform="rotate(18 11 25)" fill="#7c4a24"/><ellipse cx="37" cy="25" rx="5" ry="10.5" transform="rotate(-18 37 25)" fill="#7c4a24"/><circle cx="24" cy="25" r="13" fill="#c8874f"/><ellipse cx="30" cy="21.5" rx="5" ry="5.5" fill="#7c4a24"/><ellipse cx="24" cy="33" rx="8" ry="6" fill="#f3d9b5"/>${eyes(22, 6, 3.8, -.9, .5)}<ellipse cx="24" cy="30.5" rx="3.2" ry="2.3" fill="${INK}"/><path d="M21.5 35h5v3.5a2.5 2.5 0 0 1-5 0z" fill="#ff6b81"/>${ln("M19.5 34.5q4.5 2.5 9 0", 1.4)}` },
-  { n: "Zorro", c: "#fff0c2", g: `<path d="M8 10l9 9h14l9-9-2 18-14 14-14-14z" fill="#f76707"/><path d="M11 13l5 6-4 3zM37 13l-5 6 4 3z" fill="${INK}" opacity=".7"/><path d="M10 26l14 16 14-16-7 2-7 4-7-4z" fill="#fff"/>${eyes(24.5, 6, 3.6, 1, -.4)}<circle cx="24" cy="37" r="2.5" fill="${INK}"/>` },
-  { n: "Oso", c: "#ead8c3", g: `<circle cx="12.5" cy="14" r="6" fill="#8d5524"/><circle cx="35.5" cy="14" r="6" fill="#8d5524"/><circle cx="12.5" cy="14" r="3" fill="#c08552"/><circle cx="35.5" cy="14" r="3" fill="#c08552"/><circle cx="24" cy="27" r="14" fill="#8d5524"/><ellipse cx="24" cy="33" rx="7.5" ry="5.8" fill="#e0b98a"/>${eyes(24, 6, 3.4, 0, 1.1)}<ellipse cx="24" cy="30.5" rx="3" ry="2.2" fill="${INK}"/>${ln("M24 32.5v2.5M21 35.5q3 2 6 0", 1.4)}` },
-  { n: "Panda", c: "#c5f6fa", g: `<circle cx="12.5" cy="14" r="6" fill="${INK}"/><circle cx="35.5" cy="14" r="6" fill="${INK}"/><circle cx="24" cy="27" r="14.5" fill="#fff"/><ellipse cx="17.5" cy="25" rx="5" ry="6.5" transform="rotate(28 17.5 25)" fill="${INK}"/><ellipse cx="30.5" cy="25" rx="5" ry="6.5" transform="rotate(-28 30.5 25)" fill="${INK}"/>${eye(17.8, 24.5, 2.8, .9, .3)}${eye(30.2, 24.5, 2.8, -.9, .3)}<ellipse cx="24" cy="31.5" rx="2.6" ry="1.8" fill="${INK}"/>${ln("M21 34.5q3 2.5 6 0", 1.4)}` },
-  { n: "Cerdo", c: "#ffe0ea", g: `<path d="M11 20L8 8l11 6zM37 20l3-12-11 6z" fill="#f783ac"/><circle cx="24" cy="26" r="14" fill="#faa2c1"/>${eyes(21.5, 6.5, 3.6, .3, .9)}<ellipse cx="24" cy="30.5" rx="6.5" ry="4.8" fill="#f783ac"/><ellipse cx="21.6" cy="30.5" rx="1.3" ry="2" fill="#a61e4d"/><ellipse cx="26.4" cy="30.5" rx="1.3" ry="2" fill="#a61e4d"/>${ln("M21 37q3 1.6 6 0", 1.4, "#a61e4d")}` },
-  { n: "Rana", c: "#d3f9d8", g: `<circle cx="15" cy="17" r="7.5" fill="#40c057"/><circle cx="33" cy="17" r="7.5" fill="#40c057"/><ellipse cx="24" cy="30" rx="17" ry="12" fill="#40c057"/>${eye(15, 17, 4.8, 1.6, 0)}${eye(33, 17, 4.8, -1.6, 0)}${ln("M12 30q12 10 24 0", 1.8)}<circle cx="11.5" cy="34" r="2.4" fill="#ff8787" opacity=".6"/><circle cx="36.5" cy="34" r="2.4" fill="#ff8787" opacity=".6"/>` },
-  { n: "Conejo", c: "#e5dbff", g: `<ellipse cx="17" cy="12" rx="4.5" ry="11" transform="rotate(-8 17 12)" fill="#f1f3f5"/><ellipse cx="31" cy="12" rx="4.5" ry="11" transform="rotate(14 31 12)" fill="#f1f3f5"/><ellipse cx="17" cy="12" rx="2" ry="7" transform="rotate(-8 17 12)" fill="#fcc2d7"/><ellipse cx="31" cy="12" rx="2" ry="7" transform="rotate(14 31 12)" fill="#fcc2d7"/><circle cx="24" cy="30" r="13" fill="#f1f3f5"/>${eyes(27.5, 5.5, 3.4, .6, .6)}<path d="M22.3 32.5h3.4l-1.7 2z" fill="#f06595"/>${ln("M20 35q4 2 8 0", 1.3)}<rect x="21.8" y="35.6" width="4.4" height="4.6" rx="1" fill="#fff" stroke="${INK}" stroke-width="1"/>${ln("M24 35.6v4.6", 1)}` },
-  { n: "Búho", c: "#ffe8cc", g: `<path d="M9 12l7 5h16l7-5-1 19a14 14 0 0 1-28 0z" fill="#a0522d"/><circle cx="17.5" cy="25" r="7.5" fill="#ffd8a8"/><circle cx="30.5" cy="25" r="7.5" fill="#ffd8a8"/>${eye(17.5, 25, 5.2, 0, 0)}${eye(30.5, 25, 5.2, 0, 0)}<path d="M22 30h4l-2 5z" fill="#f59f00"/>${ln("M18 38l2 1.5 2-1.5M26 38l2 1.5 2-1.5", 1.2, "#ffd8a8")}` },
-  { n: "Mono", c: "#fff4e6", g: `<circle cx="9.5" cy="26" r="5.5" fill="#8d5524"/><circle cx="38.5" cy="26" r="5.5" fill="#8d5524"/><circle cx="9.5" cy="26" r="3" fill="#f3c99a"/><circle cx="38.5" cy="26" r="3" fill="#f3c99a"/><circle cx="24" cy="25" r="14" fill="#8d5524"/><path d="M24 18.5c-3-3.5-10.5-3-10.5 3.5 0 2.5 1 4 2 5-2 2-3 3.5-3 5.5 0 5 5 7.5 11.5 7.5s11.5-2.5 11.5-7.5c0-2-1-3.5-3-5.5 1-1 2-2.5 2-5 0-6.5-7.5-7-10.5-3.5z" fill="#f3c99a"/>${eyes(23.5, 5, 3.4, .7, -.6)}<circle cx="22.5" cy="29.5" r=".9" fill="${INK}"/><circle cx="25.5" cy="29.5" r=".9" fill="${INK}"/><path d="M18 32.5q6 6 12 0z" fill="#fff" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>` },
-  { n: "León", c: "#fff3bf", g: `${mane}<circle cx="24" cy="25" r="16" fill="#d9480f"/><circle cx="15" cy="15.5" r="3.6" fill="#fcc419"/><circle cx="33" cy="15.5" r="3.6" fill="#fcc419"/><circle cx="24" cy="26" r="12.5" fill="#fcc419"/>${eyes(23.5, 5, 3.2, .7, .4)}<ellipse cx="24" cy="31" rx="5.8" ry="4.2" fill="#fff3bf"/><path d="M21.5 28.3h5l-2.5 2.6z" fill="#7c4a24"/>${ln("M21.5 33q2.5 2 5 0", 1.3)}` },
-  { n: "Vaca", c: "#d8f5a2", g: `<path d="M13 13q-4-6 1-8 0 5 3 7zM35 13q4-6-1-8 0 5-3 7z" fill="#fff" stroke="#adb5bd" stroke-width="1"/><ellipse cx="9" cy="21" rx="5.5" ry="3" fill="#fff" stroke="#adb5bd" stroke-width="1"/><ellipse cx="39" cy="21" rx="5.5" ry="3" fill="#fff" stroke="#adb5bd" stroke-width="1"/><rect x="12" y="11" width="24" height="29" rx="12" fill="#fff"/><path d="M27 11.5c6 .5 9 4.5 9 9.5-4.5-.5-8-3.5-9-9.5z" fill="${INK}"/>${eyes(21, 5.5, 3.4, .9, .5)}<ellipse cx="24" cy="33.5" rx="10.5" ry="6.5" fill="#fcc2d7"/><ellipse cx="20" cy="33.5" rx="1.6" ry="2.3" fill="#a61e4d"/><ellipse cx="28" cy="33.5" rx="1.6" ry="2.3" fill="#a61e4d"/>` },
-  { n: "Ratón", c: "#e7f5ff", g: `<circle cx="11" cy="15" r="8.5" fill="#adb5bd"/><circle cx="37" cy="15" r="8.5" fill="#adb5bd"/><circle cx="11" cy="15" r="5.2" fill="#ffc9c9"/><circle cx="37" cy="15" r="5.2" fill="#ffc9c9"/><ellipse cx="24" cy="29" rx="12" ry="12" fill="#adb5bd"/>${eyes(26.5, 4.6, 3.1, .5, .6)}<circle cx="24" cy="33.5" r="2.1" fill="#f06595"/>${ln("M10 31l9 2M10 36l9-1M38 31l-9 2M38 36l-9-1", 1.1)}` },
-  { n: "Pingüino", c: "#a5d8ff", g: `<circle cx="24" cy="26" r="15.5" fill="#212529"/><path d="M24 19.5c-3-5-12.5-4-12.5 4.5 0 7 5 12.5 12.5 12.5s12.5-5.5 12.5-12.5c0-8.5-9.5-9.5-12.5-4.5z" fill="#fff"/>${eyes(25, 5, 3.4, -.4, .6)}<path d="M20.5 30h7l-3.5 4.2z" fill="#fd7e14"/><circle cx="15" cy="31" r="2" fill="#ff8787" opacity=".6"/><circle cx="33" cy="31" r="2" fill="#ff8787" opacity=".6"/>` },
-  { n: "Pollito", c: "#fff9db", g: `${ln("M23 14q-2-6 1-8M25 14q2-6 6-5", 2.6, "#fab005")}<circle cx="24" cy="27" r="14" fill="#ffd43b"/>${eyes(24, 5.5, 3.6, .9, 0)}<path d="M19.5 30l4.5-2.2 4.5 2.2-4.5 3.4z" fill="#fd7e14"/>${ln("M19.5 30h9", 1, "#c2410c")}<circle cx="14.5" cy="31" r="2.3" fill="#ff8787" opacity=".7"/><circle cx="33.5" cy="31" r="2.3" fill="#ff8787" opacity=".7"/>` }
+  { n: "Gato", c: "#ffe3c2", g: () => `<path d="M10 24L11 7l11 9zM38 24L37 7l-11 9z" fill="#f08c00"/><path d="M13 19l.6-8 6 5zM35 19l-.6-8-6 5z" fill="#ffa8a8"/><ellipse cx="24" cy="29" rx="15" ry="13" fill="#f08c00"/>${ln("M24 16.5v4M20 17.5l1 3.5M28 17.5l-1 3.5", 2, "#d9480f")}${eyes(26, 6.5, 4.4, 1.3, .3)}<path d="M22 31.5h4l-2 2.4z" fill="#e64980"/>${ln("M20 35.5q2 2 4 0q2 2 4 0")}${ln("M8 31l7 1M8 35l7-1M40 31l-7 1M40 35l-7-1", 1.1)}` },
+  { n: "Perro", c: "#cfe8ff", g: () => `<ellipse cx="11" cy="25" rx="5" ry="10.5" transform="rotate(18 11 25)" fill="#7c4a24"/><ellipse cx="37" cy="25" rx="5" ry="10.5" transform="rotate(-18 37 25)" fill="#7c4a24"/><circle cx="24" cy="25" r="13" fill="#c8874f"/><ellipse cx="30" cy="21.5" rx="5" ry="5.5" fill="#7c4a24"/><ellipse cx="24" cy="33" rx="8" ry="6" fill="#f3d9b5"/>${eyes(22, 6, 3.8, -.9, .5)}<ellipse cx="24" cy="30.5" rx="3.2" ry="2.3" fill="${INK}"/><path d="M21.5 35h5v3.5a2.5 2.5 0 0 1-5 0z" fill="#ff6b81"/>${ln("M19.5 34.5q4.5 2.5 9 0", 1.4)}` },
+  { n: "Zorro", c: "#fff0c2", g: () => `<path d="M8 10l9 9h14l9-9-2 18-14 14-14-14z" fill="#f76707"/><path d="M11 13l5 6-4 3zM37 13l-5 6 4 3z" fill="${INK}" opacity=".7"/><path d="M10 26l14 16 14-16-7 2-7 4-7-4z" fill="#fff"/>${eyes(24.5, 6, 3.6, 1, -.4)}<circle cx="24" cy="37" r="2.5" fill="${INK}"/>` },
+  { n: "Oso", c: "#ead8c3", g: () => `<circle cx="12.5" cy="14" r="6" fill="#8d5524"/><circle cx="35.5" cy="14" r="6" fill="#8d5524"/><circle cx="12.5" cy="14" r="3" fill="#c08552"/><circle cx="35.5" cy="14" r="3" fill="#c08552"/><circle cx="24" cy="27" r="14" fill="#8d5524"/><ellipse cx="24" cy="33" rx="7.5" ry="5.8" fill="#e0b98a"/>${eyes(24, 6, 3.4, 0, 1.1)}<ellipse cx="24" cy="30.5" rx="3" ry="2.2" fill="${INK}"/>${ln("M24 32.5v2.5M21 35.5q3 2 6 0", 1.4)}` },
+  { n: "Panda", c: "#c5f6fa", g: () => `<circle cx="12.5" cy="14" r="6" fill="${INK}"/><circle cx="35.5" cy="14" r="6" fill="${INK}"/><circle cx="24" cy="27" r="14.5" fill="#fff"/><ellipse cx="17.5" cy="25" rx="5" ry="6.5" transform="rotate(28 17.5 25)" fill="${INK}"/><ellipse cx="30.5" cy="25" rx="5" ry="6.5" transform="rotate(-28 30.5 25)" fill="${INK}"/>${eye(17.8, 24.5, 2.8, .9, .3)}${eye(30.2, 24.5, 2.8, -.9, .3)}<ellipse cx="24" cy="31.5" rx="2.6" ry="1.8" fill="${INK}"/>${ln("M21 34.5q3 2.5 6 0", 1.4)}` },
+  { n: "Cerdo", c: "#ffe0ea", g: () => `<path d="M11 20L8 8l11 6zM37 20l3-12-11 6z" fill="#f783ac"/><circle cx="24" cy="26" r="14" fill="#faa2c1"/>${eyes(21.5, 6.5, 3.6, .3, .9)}<ellipse cx="24" cy="30.5" rx="6.5" ry="4.8" fill="#f783ac"/><ellipse cx="21.6" cy="30.5" rx="1.3" ry="2" fill="#a61e4d"/><ellipse cx="26.4" cy="30.5" rx="1.3" ry="2" fill="#a61e4d"/>${ln("M21 37q3 1.6 6 0", 1.4, "#a61e4d")}` },
+  { n: "Rana", c: "#d3f9d8", g: () => `<circle cx="15" cy="17" r="7.5" fill="#40c057"/><circle cx="33" cy="17" r="7.5" fill="#40c057"/><ellipse cx="24" cy="30" rx="17" ry="12" fill="#40c057"/>${eye(15, 17, 4.8, 1.6, 0)}${eye(33, 17, 4.8, -1.6, 0)}${ln("M12 30q12 10 24 0", 1.8)}<circle cx="11.5" cy="34" r="2.4" fill="#ff8787" opacity=".6"/><circle cx="36.5" cy="34" r="2.4" fill="#ff8787" opacity=".6"/>` },
+  { n: "Conejo", c: "#e5dbff", g: () => `<ellipse cx="17" cy="12" rx="4.5" ry="11" transform="rotate(-8 17 12)" fill="#f1f3f5"/><ellipse cx="31" cy="12" rx="4.5" ry="11" transform="rotate(14 31 12)" fill="#f1f3f5"/><ellipse cx="17" cy="12" rx="2" ry="7" transform="rotate(-8 17 12)" fill="#fcc2d7"/><ellipse cx="31" cy="12" rx="2" ry="7" transform="rotate(14 31 12)" fill="#fcc2d7"/><circle cx="24" cy="30" r="13" fill="#f1f3f5"/>${eyes(27.5, 5.5, 3.4, .6, .6)}<path d="M22.3 32.5h3.4l-1.7 2z" fill="#f06595"/>${ln("M20 35q4 2 8 0", 1.3)}<rect x="21.8" y="35.6" width="4.4" height="4.6" rx="1" fill="#fff" stroke="${INK}" stroke-width="1"/>${ln("M24 35.6v4.6", 1)}` },
+  { n: "Búho", c: "#ffe8cc", g: () => `<path d="M9 12l7 5h16l7-5-1 19a14 14 0 0 1-28 0z" fill="#a0522d"/><circle cx="17.5" cy="25" r="7.5" fill="#ffd8a8"/><circle cx="30.5" cy="25" r="7.5" fill="#ffd8a8"/>${eye(17.5, 25, 5.2, 0, 0)}${eye(30.5, 25, 5.2, 0, 0)}<path d="M22 30h4l-2 5z" fill="#f59f00"/>${ln("M18 38l2 1.5 2-1.5M26 38l2 1.5 2-1.5", 1.2, "#ffd8a8")}` },
+  { n: "Mono", c: "#fff4e6", g: () => `<circle cx="9.5" cy="26" r="5.5" fill="#8d5524"/><circle cx="38.5" cy="26" r="5.5" fill="#8d5524"/><circle cx="9.5" cy="26" r="3" fill="#f3c99a"/><circle cx="38.5" cy="26" r="3" fill="#f3c99a"/><circle cx="24" cy="25" r="14" fill="#8d5524"/><path d="M24 18.5c-3-3.5-10.5-3-10.5 3.5 0 2.5 1 4 2 5-2 2-3 3.5-3 5.5 0 5 5 7.5 11.5 7.5s11.5-2.5 11.5-7.5c0-2-1-3.5-3-5.5 1-1 2-2.5 2-5 0-6.5-7.5-7-10.5-3.5z" fill="#f3c99a"/>${eyes(23.5, 5, 3.4, .7, -.6)}<circle cx="22.5" cy="29.5" r=".9" fill="${INK}"/><circle cx="25.5" cy="29.5" r=".9" fill="${INK}"/><path d="M18 32.5q6 6 12 0z" fill="#fff" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>` },
+  { n: "León", c: "#fff3bf", g: () => `${mane}<circle cx="24" cy="25" r="16" fill="#d9480f"/><circle cx="15" cy="15.5" r="3.6" fill="#fcc419"/><circle cx="33" cy="15.5" r="3.6" fill="#fcc419"/><circle cx="24" cy="26" r="12.5" fill="#fcc419"/>${eyes(23.5, 5, 3.2, .7, .4)}<ellipse cx="24" cy="31" rx="5.8" ry="4.2" fill="#fff3bf"/><path d="M21.5 28.3h5l-2.5 2.6z" fill="#7c4a24"/>${ln("M21.5 33q2.5 2 5 0", 1.3)}` },
+  { n: "Vaca", c: "#d8f5a2", g: () => `<path d="M13 13q-4-6 1-8 0 5 3 7zM35 13q4-6-1-8 0 5-3 7z" fill="#fff" stroke="#adb5bd" stroke-width="1"/><ellipse cx="9" cy="21" rx="5.5" ry="3" fill="#fff" stroke="#adb5bd" stroke-width="1"/><ellipse cx="39" cy="21" rx="5.5" ry="3" fill="#fff" stroke="#adb5bd" stroke-width="1"/><rect x="12" y="11" width="24" height="29" rx="12" fill="#fff"/><path d="M27 11.5c6 .5 9 4.5 9 9.5-4.5-.5-8-3.5-9-9.5z" fill="${INK}"/>${eyes(21, 5.5, 3.4, .9, .5)}<ellipse cx="24" cy="33.5" rx="10.5" ry="6.5" fill="#fcc2d7"/><ellipse cx="20" cy="33.5" rx="1.6" ry="2.3" fill="#a61e4d"/><ellipse cx="28" cy="33.5" rx="1.6" ry="2.3" fill="#a61e4d"/>` },
+  { n: "Ratón", c: "#e7f5ff", g: () => `<circle cx="11" cy="15" r="8.5" fill="#adb5bd"/><circle cx="37" cy="15" r="8.5" fill="#adb5bd"/><circle cx="11" cy="15" r="5.2" fill="#ffc9c9"/><circle cx="37" cy="15" r="5.2" fill="#ffc9c9"/><ellipse cx="24" cy="29" rx="12" ry="12" fill="#adb5bd"/>${eyes(26.5, 4.6, 3.1, .5, .6)}<circle cx="24" cy="33.5" r="2.1" fill="#f06595"/>${ln("M10 31l9 2M10 36l9-1M38 31l-9 2M38 36l-9-1", 1.1)}` },
+  { n: "Pingüino", c: "#a5d8ff", g: () => `<circle cx="24" cy="26" r="15.5" fill="#212529"/><path d="M24 19.5c-3-5-12.5-4-12.5 4.5 0 7 5 12.5 12.5 12.5s12.5-5.5 12.5-12.5c0-8.5-9.5-9.5-12.5-4.5z" fill="#fff"/>${eyes(25, 5, 3.4, -.4, .6)}<path d="M20.5 30h7l-3.5 4.2z" fill="#fd7e14"/><circle cx="15" cy="31" r="2" fill="#ff8787" opacity=".6"/><circle cx="33" cy="31" r="2" fill="#ff8787" opacity=".6"/>` },
+  { n: "Pollito", c: "#fff9db", g: () => `${ln("M23 14q-2-6 1-8M25 14q2-6 6-5", 2.6, "#fab005")}<circle cx="24" cy="27" r="14" fill="#ffd43b"/>${eyes(24, 5.5, 3.6, .9, 0)}<path d="M19.5 30l4.5-2.2 4.5 2.2-4.5 3.4z" fill="#fd7e14"/>${ln("M19.5 30h9", 1, "#c2410c")}<circle cx="14.5" cy="31" r="2.3" fill="#ff8787" opacity=".7"/><circle cx="33.5" cy="31" r="2.3" fill="#ff8787" opacity=".7"/>` }
 ];
-const av = (i, s = 30) => { const a = AV[(+i || 0) % AV.length]; return `<span class="av" style="width:${s}px;height:${s}px;background:${a.c};color:${a.c}"><svg viewBox="0 0 48 48" aria-hidden="true">${a.g}</svg></span>` };
+// solo 8 personajes, con más detalle: camiseta, sombreado y brillo
+const KEEP = { Gato: "#ff6b9d", Perro: "#4dabf7", Zorro: "#4cd964", Panda: "#ff922b", Rana: "#845ef7", "Búho": "#ff2d55", "León": "#20c997", "Pingüino": "#ffd23f" };
+AV.splice(0, AV.length, ...AV.filter(x => KEEP[x.n]).map(x => ({ ...x, sh: KEEP[x.n] })));
+const MOODX = { sad: `<path d="M15.5 29q-1.8 3 0 4.2q1.8-1.2 0-4.2z" fill="#4dabf7" stroke="${INK}" stroke-width=".8"/>` };
+// iconos estilo cómic: silueta con contorno negro grueso y cara que cambia con el ánimo
+const av = (i, s = 30, mood = "") => {
+  const a = AV[(+i || 0) % AV.length]; MOOD = mood; const g = a.g(); MOOD = "";
+  const b = Math.max(2, Math.round(s / 15));
+  const body = `<path d="M4 54c1-11 9-15 20-15s19 4 20 15z" fill="${a.sh}"/><path d="M17 40.5l7 6 7-6" fill="#fff" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  const head = `<g transform="translate(3.6 -1.4) scale(.85)"><g stroke="${INK}" stroke-width="4.6" stroke-linejoin="round">${g}</g><g filter="url(#avcel)">${g}</g>${MOODX[mood] || ""}</g>`;
+  return `<span class="av${mood === "out" ? " out" : ""}" style="width:${s}px;height:${s}px;background:${a.c};--b:${b}px"><svg viewBox="-2 -2 52 52" aria-hidden="true"><circle cx="13" cy="8" r="14" fill="#fff" opacity=".35"/><g stroke="${INK}" stroke-width="3.2" stroke-linejoin="round">${body}</g>${body}<path d="M30 42c6 1 11 5 13 12h-6c-1-6-4-10-7-12z" fill="#000" opacity=".15"/>${head}</svg></span>`;
+};
+
 const avOf = id => (H.G?.roster?.[id]?.a) ?? H.room.players?.[id]?.a ?? 0;
 
 
@@ -274,7 +304,7 @@ async function publish() {
   delete s.dl;
   await net.set(R("state"), s);
 }
-function phase(ph, ms) { const G = H.G; G.phase = ph; G.seq++; G.dl = ms ? Date.now() + ms : 0; H.closing = false; H.lastSec = -1; publish(); renderScreen(true) }
+function phase(ph, ms) { const G = H.G; G.phase = ph; G.seq++; G.dl = ms ? Date.now() + ms : 0; H.closing = false; H.lastSec = -1; publish(); renderScreen(true); setTimeout(botsAct, 50) }
 function close(fn, delay = 600) { if (H.closing) return; H.closing = true; setTimeout(fn, delay) }
 
 function onRoom() {
@@ -288,7 +318,7 @@ function onRoom() {
   }
   if (G.phase === "lobby") {
     // la lista de la sala también va en el estado, para que todos los móviles la vean
-    const pl = {}; Object.entries(players).forEach(([id, p]) => pl[id] = { n: p.n, a: p.a || 0 });
+    const pl = {}; Object.entries(players).forEach(([id, p]) => pl[id] = { n: p.n, a: p.a || 0, ...(p.b ? { b: 1 } : {}) });
     if (JSON.stringify(pl) !== JSON.stringify(G.pl || {})) { G.pl = pl; publish() }
   } else {
     let added = false;
@@ -297,12 +327,48 @@ function onRoom() {
   }
   const rnd = G.round, all = ids();
   const al = aliveIds();
+  if (G.phase === "q") { const a0 = H.room.ans?.[rnd] || {}, el = tAns(G) - (G.dl - Date.now()); G.at = G.at || {}; Object.keys(a0).forEach(id => { if (G.at[id] == null) G.at[id] = Math.max(0, el) }) }
   if (G.phase === "q") { const a = H.room.ans?.[rnd] || {}; if (al.length && al.every(id => a[id] != null)) close(judge) }
   if (G.phase === "vote" && G.teacher) { const v = H.room.votes?.[rnd] || {}; if (G.doubts.every(d => v[d.pid]?.teacher != null)) close(resolve, 400) }
   else if (G.phase === "vote") { const v = H.room.votes?.[rnd] || {}; if (G.doubts.every(d => { const need = d.v.filter(id => al.includes(id)); return (need.length ? need : d.v).every(id => v[d.pid]?.[id] != null) })) close(resolve, 400) }
   if (G.phase === "reveal") earlyNext();
+  botsAct();
   if (H.headless && G.phase === "lobby" && P.s) renderPhone(true);
   renderScreen(false);
+}
+
+// ---------- bots de prueba: los maneja el motor (pantalla o móvil anfitrión) ----------
+const BOTN = ["Robi", "Chispa", "Tuerca", "Píxel", "Nube", "Coco", "Bolt", "Lupe", "Fideo", "Kiwi", "Momo", "Zas"];
+const botIds = () => Object.entries(H.room.players || {}).filter(([, p]) => p.b).map(([id]) => id);
+const botDone = new Set();
+const freeAv = () => { const u = vals(H.room.players).map(p => +p.a || 0), f = AV.map((_, i) => i).filter(i => !u.includes(i)); const l = f.length ? f : AV.map((_, i) => i); return l[Math.floor(Math.random() * l.length)] };
+function addBot(d) {
+  const bs = botIds();
+  if (d < 0) { if (bs.length) net.remove(R(`players/${bs[bs.length - 1]}`)); return setTimeout(() => H.headless ? renderPhone(true) : renderScreen(true), 200) }
+  if (Object.keys(H.room.players || {}).length >= 16) return;
+  const used = vals(H.room.players).map(p => p.n), n = BOTN.find(x => !used.includes("Bot " + x)) || "Bot" + bs.length;
+  net.set(R(`players/bot${uid().slice(0, 5)}`), { n: "Bot " + n, a: freeAv(), t: Date.now(), b: 1, u: [] });
+  setTimeout(() => H.headless ? renderPhone(true) : renderScreen(true), 200);
+}
+function botAnswer(q, G) {
+  if (!q) return "";
+  const r = Math.random(), fail = G.final ? .3 : .14;
+  if (r < fail * .4) return "";
+  if (r < fail || !q.groups) return ["cosa rara", "no sé", "patata"][Math.floor(Math.random() * 3)];
+  // los bots tiran sobre todo de las respuestas más típicas: así a veces repiten
+  const top = Math.min(q.groups.length, Math.max(3, Math.round(q.groups.length * .5)));
+  const g = q.groups[Math.floor(Math.random() * top)];
+  return g.alts[0].r;
+}
+function botsAct() {
+  const G = H.G; if (!G || H.viewer) return;
+  const bots = botIds().filter(id => roster()[id] || G.phase === "end"); if (!bots.length) return;
+  const once = (k, ms, fn) => { if (botDone.has(k)) return; botDone.add(k); setTimeout(fn, ms) };
+  const rnd = G.round, gid = G.gid;
+  if (G.phase === "q") bots.forEach(id => once(`q${gid}${rnd}${id}`, 1500 + Math.random() * Math.max(1000, tAns(G) * .6), () => { if (H.G.phase === "q" && H.G.round === rnd) net.set(R(`ans/${rnd}/${id}`), botAnswer(H.q, H.G)) }));
+  if (G.phase === "vote" && !G.teacher) G.doubts.forEach(d => d.v.filter(id => bots.includes(id)).forEach(id => once(`v${gid}${rnd}${d.pid}${id}`, 1200 + Math.random() * 3000, () => { if (H.G.phase === "vote") net.set(R(`votes/${rnd}/${d.pid}/${id}`), Math.random() < .5 ? 1 : 0) })));
+  if (G.phase === "reveal") bots.forEach(id => once(`r${gid}${rnd}${id}`, 1500, () => net.set(R(`ready/${rnd}/${id}`), 1)));
+  if (G.phase === "end") bots.forEach(id => once(`e${gid}${id}`, 2500, () => net.set(R(`again/${id}`), gid)));
 }
 function earlyNext() {
   const G = H.G, r = H.room.ready?.[G.round] || {}, al = aliveIds();
@@ -341,7 +407,7 @@ function spin() {
   const th = H.bag.pop(), idx = M.themes.findIndex(t => t.k === th);
   G.theme = th; G.block = 0;
   G.spinTo = 360 * 6 - (idx * 60 + 30) + (Math.random() * 30 - 15);
-  phase("spin", T_SPIN);
+  phase("spin", T_CD + T_SPIN);
 }
 function pickQ() {
   const G = H.G, { BANK, FINAL_POOL } = MD(G.mode);
@@ -371,7 +437,7 @@ function ask() {
   H.q = q; H.used.add(q.id); ls.set("nc.used", [...H.used]);
   G.round++; if (G.final) G.fround++;
   G.q = { id: q.id, t: q.t, p: q.p, theme: G.final ? "fin" : G.theme, lvl: q.lvl };
-  G.res = null; G.doubts = []; G.msg = "";
+  G.res = null; G.doubts = []; G.msg = ""; G.at = {};
   hs.q();
   phase("q", tAns(G));
 }
@@ -383,7 +449,7 @@ function judge() {
   const alive = aliveIds();
   // modo clase: las respuestas que no están en la lista las decide el profe
   const teach = G.mode === "clase";
-  if (teach) ids().forEach(id => { if (res[id].st === "bad" && known(res[id].a)) res[id].st = "doubt" });
+  if (teach) ids().forEach(id => { if (res[id].st === "bad" && known(res[id].a, H.q)) res[id].st = "doubt" });
   // respuestas dudosas iguales se votan juntas
   const groups = [];
   alive.filter(id => res[id].st === "doubt").forEach(id => {
@@ -437,6 +503,8 @@ function reveal() {
     if (r.would) roster()[id].gs = (roster()[id].gs || 0) + 1;
   });
   alive.forEach(id => { const r = res[id]; r.lost = r.st !== "ok" || !!r.dup; if (r.lost) roster()[id].l-- });
+  // rapidez: no se muestra, pero desempata la clasificación (fracción del tiempo usada; en blanco = todo el tiempo)
+  ids().forEach(id => { const p = roster()[id], t = res[id].st === "blank" ? 1 : Math.min(1, (G.at?.[id] ?? tAns(G)) / tAns(G)); p.tt = (p.tt || 0) + t; p.tn = (p.tn || 0) + 1 });
   // respuestas originales
   const q = H.q;
   alive.forEach(id => {
@@ -497,8 +565,16 @@ function wheelHTML(mode) {
   }).join("");
   return `<div class="wheelwrap"><svg id="wheel" viewBox="0 0 400 400">${sl}<circle cx="200" cy="200" r="34" fill="#fff6e8"/><circle cx="200" cy="200" r="14" fill="#1d1412"/></svg><div class="pointer"></div></div>`;
 }
-function spinWheel(deg, nameDelay) {
-  requestAnimationFrame(() => requestAnimationFrame(() => { const w = $("#wheel"); if (w) w.style.transform = `rotate(${deg}deg)` }));
+// cuenta atrás 3, 2, 1, ¡A girar! antes de la ruleta (el = segundos ya pasados)
+const cdHTML = el => el >= T_CD / 1000 ? "" : `<div class="cd" style="--o:${(-el).toFixed(2)}s"><span style="--i:0">3</span><span style="--i:1">2</span><span style="--i:2">1</span><span class="cgo" style="--i:3">¡A girar!</span></div>`;
+function cdSounds(el, snd) {
+  if (!snd) return;
+  [0, .6, 1.2].forEach(t => t >= el && setTimeout(sfx.tick, (t - el) * 1000));
+  if (1.8 >= el) setTimeout(sfx.go, (1.8 - el) * 1000);
+  setTimeout(sfx.spin, Math.max(0, T_CD / 1000 - el) * 1000);
+}
+function spinWheel(deg, nameDelay, start = 0) {
+  setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => { const w = $("#wheel"); if (w) w.style.transform = `rotate(${deg}deg)` })), start);
   setTimeout(() => $("#tname")?.classList.remove("hide"), nameDelay);
 }
 // ---------- detalles: vidas máximas, victorias, racha ----------
@@ -521,8 +597,8 @@ function boardHTML(roster, max, res, wins, anim) {
   // los que han repetido respuesta van juntos
   const gk = id => res?.[id]?.grp ?? 999, out = p => (p.l > 0 ? 0 : 1);
   const list = Object.entries(roster || {}).sort((a, b) => out(a[1]) - out(b[1]) || gk(a[0]) - gk(b[0]) || (b[1].l || 0) - (a[1].l || 0));
-  const ans = id => { const r = res?.[id]; if (!r) return ""; const good = r.ghost ? r.would : (!r.lost || r.saved); return `<span class="ba ${good ? "ok" : "ko"}">${r.a ? esc(r.a) : "sin respuesta"}${r.dup && !r.ghost ? " · repetida" : ""}${r.orig ? ORIG : ""}</span>` };
-  return `<div class="board">${list.map(([id, p], i) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}${anim ? " rv" : ""}"${anim ? ` style="--d:${(i * STEP).toFixed(2)}s"` : ""}>${av(p.a, 30)}<span class="bn">${esc(p.n)}${cup(wins?.[id])}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : flame(p.st) + hearts(p.l, max)}</div>` }).join("")}</div>`;
+  const ans = id => { const r = res?.[id]; if (!r) return ""; const good = r.ghost ? r.would : (!r.lost || r.saved); return `<span class="ba ${good ? "ok" : "ko"}">${r.a ? esc(r.a) : "sin respuesta"}${r.dup && !r.ghost ? ` <b class="rep">REPETIDA</b>` : ""}${r.orig ? ORIG : ""}</span>` };
+  return `<div class="board">${list.map(([id, p], i) => { const out = !(p.l > 0); return `<div class="brow ${out ? "out" : ""}${anim ? " rv" : ""}"${anim ? ` style="--d:${(i * STEP).toFixed(2)}s"` : ""}>${av(p.a, 38, out ? "out" : res?.[id] ? (res[id].lost && !res[id].saved ? "sad" : res[id].st === "ok" ? "ok" : "") : "")}<span class="bn">${esc(p.n)}${cup(wins?.[id])}${ans(id)}</span>${out ? `<span class="bx">Eliminado</span>` : flame(p.st) + hearts(p.l, max)}</div>` }).join("")}</div>`;
 }
 // botones del profe (modo clase): en la pantalla o en el móvil del anfitrión si juega
 function teachHTML(doubts, v, canDecide) {
@@ -549,7 +625,8 @@ const TANS = [15, 20, 30];
 function settingsHTML() {
   const G = H.G;
   return `<div class="modes"><div class="sl">Preguntas</div><div class="seg"><button class="${G.mode !== "clase" ? "on" : ""}" data-mode="normal">Normal</button><button class="${G.mode === "clase" ? "on" : ""}" data-mode="clase">Modo clase</button></div></div><div class="sets"><div><div class="sl">Vidas</div><div class="step"><button class="sm" data-lives="-1" aria-label="Menos vidas">−</button><b>${G.lives}</b><button class="sm" data-lives="1" aria-label="Más vidas">+</button></div></div>
-    <div><div class="sl">Segundos</div><div class="step"><button class="sm" data-tans="-1" aria-label="Menos tiempo">−</button><b>${G.tans}</b><button class="sm" data-tans="1" aria-label="Más tiempo">+</button></div></div></div>`;
+    <div><div class="sl">Segundos</div><div class="step"><button class="sm" data-tans="-1" aria-label="Menos tiempo">−</button><b>${G.tans}</b><button class="sm" data-tans="1" aria-label="Más tiempo">+</button></div></div></div>
+    <div class="botsbar"><div class="sl">Bots de prueba</div><div class="step"><button class="sm" data-bot="-1" aria-label="Quitar un bot">−</button><b>${botIds().length}</b><button class="sm" data-bot="1" aria-label="Añadir un bot">+</button></div></div>`;
 }
 const rulesTxt = G => `${G.lives} vidas · ${G.tans} s por pregunta · coincidir o fallar quita una vida · los dos últimos juegan la FINAL con las vidas que les queden.`;
 const SV = {
@@ -568,10 +645,10 @@ const SV = {
   lobbyLive() {
     const ps = vals(H.room.players);
     const pe = Object.entries(H.room.players || {});
-    return ps.length ? `<div class="chips">${pe.map(([id, p]) => `<span class="chip">${av(p.a, 34)}${esc(p.n)}${cup(H.G.wins?.[id])}</span>`).join("")}</div><p class="muted" style="margin:10px 0 0">${ps.length} jugador${ps.length > 1 ? "es" : ""}${ps.length < 2 ? " · hacen falta al menos 2" : ""}</p>` : `<p class="muted">Esperando a que entren los jugadores…</p>`;
+    return ps.length ? `<div class="chips">${pe.map(([id, p]) => `<span class="chip">${av(p.a, 44)}${esc(p.n)}${p.b ? `<span class="bot">BOT</span>` : ""}${cup(H.G.wins?.[id])}</span>`).join("")}</div><p class="muted" style="margin:10px 0 0">${ps.length} jugador${ps.length > 1 ? "es" : ""}${ps.length < 2 ? " · hacen falta al menos 2" : ""}</p>` : `<p class="muted">Esperando a que entren los jugadores…</p>`;
   },
   spin() {
-    return `<div class="center">${wheelHTML(H.G.mode)}<h1 id="tname" class="themename hide">${esc(THEMES[H.G.theme].n)}</h1></div>`;
+    return `<div class="center"><div class="cdwrap">${wheelHTML(H.G.mode)}${cdHTML(Math.max(0, (T_CD + T_SPIN - (H.G.dl - Date.now())) / 1000))}</div><h1 id="tname" class="themename hide">${esc(THEMES[H.G.theme].n)}</h1></div>`;
   },
   q() {
     const G = H.G, n = aliveIds().length, rk = Math.min(1, n / G.q.p);
@@ -603,18 +680,18 @@ const SV = {
     const cards = units.map((u, i) => {
       if (u.ids.length > 1) {
         const r0 = res[u.ids[0]], g = GC[u.grp % GC.length];
-        return `<div class="ans hit dupc" style="animation-delay:${i * STEP}s;--g:${g};grid-column:span ${Math.min(u.ids.length, 3)}"><span class="tag">Repetida · −1 vida cada uno</span><span class="a">${esc(r0.a)}</span><div class="dupl">${u.ids.map(id => { const p = roster()[id]; return `<span class="dp">${av(p.a, 30)} <b>${esc(p.n)}</b>${hearts(p.l, lm(G), true)}</span>` }).join("")}</div></div>`;
+        return `<div class="ans hit dupc" style="animation-delay:${i * STEP}s;--d:${i * STEP}s;--g:${g};grid-column:span ${Math.min(u.ids.length, 3)}"><span class="tag">REPETIDA · −1 vida cada uno</span><span class="a">${esc(r0.a)}</span><div class="dupl">${u.ids.map(id => { const p = roster()[id]; return `<span class="dp">${av(p.a, 40, "sad")} <b>${esc(p.n)}</b>${hearts(p.l, lm(G), true)}</span>` }).join("")}</div></div>`;
       }
       const id = u.ids[0];
       const r = res[id], p = roster()[id], g = r.grp != null ? GC[r.grp % GC.length] : r.lost && !r.saved ? "#a3172b" : "";
       const max = lm(G);
-      return `<div class="ans ${r.lost && !r.saved ? "hit" : ""}" style="animation-delay:${i * STEP}s;${g ? `--g:${g}` : ""}">${label(r) ? `<span class="tag">${label(r)}</span>` : r.orig ? `<span class="tag og">Respuesta original</span>` : ""}<span class="n">${av(p.a, 30)} ${esc(p.n)}</span><span class="a ${r.a ? "" : "blank"}">${r.a ? esc(r.a) : "en blanco"}</span>${hearts(p.l, max, r.lost && !r.saved)}</div>`;
+      return `<div class="ans ${r.lost && !r.saved ? "hit" : ""}" style="animation-delay:${i * STEP}s;--d:${i * STEP}s;${g ? `--g:${g}` : ""}">${label(r) ? `<span class="tag">${label(r)}</span>` : r.orig ? `<span class="tag og">Respuesta original</span>` : ""}<span class="n">${av(p.a, 46, r.lost && !r.saved ? "sad" : "ok")} ${esc(p.n)}</span><span class="a ${r.a ? "" : "blank"}">${r.a ? esc(r.a) : "en blanco"}</span>${hearts(p.l, max, r.lost && !r.saved)}</div>`;
     }).join("");
-    const ghosts = gh.length ? `<div class="ghosts"><span class="tiny" style="font-weight:800">En segundo plano:</span>${gh.map(id => { const r = res[id]; return `<span class="gh">${av(avOf(id), 18)} ${esc(nameOf(id))}: ${r.a ? esc(r.a) : "—"} ${r.would ? "✓" : "✗"}</span>` }).join("")}</div>` : "";
+    const ghosts = gh.length ? `<div class="ghosts"><span class="tiny" style="font-weight:800">En segundo plano:</span>${gh.map(id => { const r = res[id]; return `<span class="gh">${av(avOf(id), 20, "out")} ${esc(nameOf(id))}: ${r.a ? esc(r.a) : "—"} ${r.would ? "✓" : "✗"}</span>` }).join("")}</div>` : "";
     const after = units.length * STEP + .2;
-    const outs = (G.outs || []).length ? `<div class="elim" style="--d:${after}s">${G.outs.map(id => `<div class="eo"><span class="x">${av(avOf(id), 150)}</span><b>${esc(nameOf(id))}</b><span class="et">Eliminado</span></div>`).join("")}</div>` : "";
+    const outs = (G.outs || []).length ? `<div class="elim" style="--d:${after}s">${G.outs.map(id => `<div class="eo"><span class="x">${av(avOf(id), 150, "out")}</span><b>${esc(nameOf(id))}</b><span class="et">Eliminado</span></div>`).join("")}</div>` : "";
     return `<div class="panel" style="margin-bottom:16px;padding:18px 24px">${qHead()}<h2 style="font-size:clamp(24px,3vw,38px)">${esc(G.q.t)}</h2></div>
-      <div class="cards">${cards}</div>${G.msg ? `<div class="msg late" style="--d:${after}s">${esc(G.msg)}</div>` : ""}${outs}<div class="late" style="--d:${after}s">${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), lm(G), G.res, G.wins)}${ghostRankHTML(G, null, 6)}</div><div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">15</span> s</span></div>`;
+      <div class="cards">${cards}</div>${G.msg ? `<div class="msg late" style="--d:${after}s">${esc(G.msg)}</div>` : ""}${outs}<div class="late" style="--d:${after}s">${ghosts}<h3 class="btitle">Vidas</h3>${boardHTML(roster(), lm(G), G.res, G.wins)}${ghostRankHTML(G, null, 6)}</div><div class="foot"><span id="live"></span><span>Siguiente en <span id="tnum">17</span> s</span></div>`;
   },
   revealLive() {
     const r = H.room.ready?.[H.G.round] || {}, al = aliveIds(); return `Listos ${al.filter(id => r[id]).length} de ${al.length}`;
@@ -627,15 +704,16 @@ const SV = {
   end() {
     const G = H.G, w = G.winner, best = ids().filter(id => id !== w).sort((a, b) => (roster()[b].gs || 0) - (roster()[a].gs || 0))[0];
     const bs = best && roster()[best].gs ? `<p class="tiny" style="font-size:17px;margin-top:6px">Mejor en segundo plano: ${esc(nameOf(best))} (${roster()[best].gs} rondas superadas)</p>` : "";
-    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 110)}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${awards(G)}${tally(G)}${ghostRankHTML(G)}
+    return `<div class="spot"></div><div class="win">${TROPHY}<div class="winav">${av(avOf(w), 120, "ok")}</div><h1>${esc(nameOf(w))}</h1><p class="quote">«${esc(G.quote || QUOTES[0])}»</p>${awards(G)}${tally(G)}${ghostRankHTML(G)}
       <div id="live" style="margin-top:22px"></div>${H.viewer ? "" : `<div class="row" style="justify-content:center;margin-top:14px"><button class="ghost" id="again" style="color:#fff">Empezar sin esperar</button><button class="ghost" id="lobby" style="color:#fff">Volver a la sala</button></div>`}</div>`;
   }
 };
 // ranking de eliminados: rondas superadas en segundo plano (para que sigan jugando)
 function ghostRank(s) {
-  const e = Object.entries(s.roster || {}).filter(([, p]) => !(p.l > 0)).sort((a, b) => (b[1].gs || 0) - (a[1].gs || 0));
-  let pos = 0, last = -1;
-  return e.map(([id, p], i) => { if ((p.gs || 0) !== last) { pos = i + 1; last = p.gs || 0 } return { id, p, pos } });
+  // más rondas superadas primero; a igualdad, quien respondió más rápido
+  const sp = p => p.tn ? p.tt / p.tn : 1;
+  const e = Object.entries(s.roster || {}).filter(([, p]) => !(p.l > 0)).sort((a, b) => (b[1].gs || 0) - (a[1].gs || 0) || sp(a[1]) - sp(b[1]));
+  return e.map(([id, p], i) => ({ id, p, pos: i + 1 }));
 }
 const MEDAL = ["", "🥇", "🥈", "🥉"];
 function ghostRankHTML(s, me, limit = 99) {
@@ -660,13 +738,13 @@ const TROPHY = `<svg class="trophy" viewBox="0 0 200 220" aria-hidden="true"><de
 
 function renderScreen(full) {
   const G = H.G; if (!G || H.headless) return;
-  document.body.classList.toggle("night", G.phase === "final" || G.phase === "end" || (G.final && G.phase !== "lobby"));
+  document.body.classList.toggle("night", !!(G.phase === "final" || G.phase === "end" || (G.final && G.phase !== "lobby")));
   if (full || H.renderedSeq !== G.seq) {
     H.renderedSeq = G.seq;
     screenBar();
     app.innerHTML = SV[G.phase]();
     if (G.phase === "lobby") { const el = $("#qr"); if (el && window.QRCode) new QRCode(el, { text: location.origin + location.pathname + "?sala=" + H.code + (MOCK ? "&mock" : ""), width: 220, height: 220 }); else if (el) el.remove() }
-    if (G.phase === "spin") { sfx.spin(); spinWheel(G.spinTo, 4800) }
+    if (G.phase === "spin") { const el = Math.max(0, (T_CD + T_SPIN - (G.dl - Date.now())) / 1000); cdSounds(el, true); spinWheel(G.spinTo, T_CD + 4800 - el * 1000, Math.max(0, T_CD - el * 1000)) }
     if (G.phase === "reveal") {
       const al = ids().filter(id => !G.res?.[id]?.ghost), lost = al.some(id => G.res[id].lost && !G.res[id].saved);
       al.forEach((_, i) => setTimeout(sfx.flip, i * STEP * 1000));
@@ -703,7 +781,7 @@ function confetti(on) {
 }
 
 // ================= MÓVIL (jugador) =================
-const P = { av: ls.get("nc.av", Math.random() * 15 | 0), code: null, pid: null, name: "", s: null, seqShown: -1, recv: 0, sent: {}, voted: {}, ready: {}, lastSec: -1, sounded: {} };
+const P = { av: (ls.get("nc.av", 0) | 0) % 8, code: null, pid: null, name: "", s: null, seqShown: -1, recv: 0, sent: {}, voted: {}, ready: {}, lastSec: -1, sounded: {} };
 async function join(code, name) {
   unlock();
   code = code.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); name = name.trim().slice(0, 16);
@@ -743,7 +821,7 @@ function phoneHead() {
   const s = P.s, me = s?.roster?.[P.pid];
   const max = lm(s);
   barR.innerHTML = `<button class="ghost" id="exit" style="color:#fff;padding:8px 14px;margin-right:8px">Salir</button>${soundBtn()}`;
-  return `<div class="me"><span class="row" style="gap:8px">${av(P.av, 34)}${esc(P.name)}</span>${me && !me.late && (me.l > 0) ? hearts(me.l, max) : me ? `<span class="pill">Eliminado</span>` : ""}</div>`;
+  return `<div class="me"><span class="row" style="gap:8px">${av(P.av, 44, me && me.l <= 0 && !me.late ? "out" : "")}${esc(P.name)}</span>${me && !me.late && (me.l > 0) ? hearts(me.l, max) : me ? `<span class="pill">Eliminado</span>` : ""}</div>`;
 }
 function renderPhone(force) {
   const s = P.s; if (!s) return;
@@ -753,7 +831,7 @@ function renderPhone(force) {
   const input = $("#ai"), keep = input ? input.value : null;
   P.seqShown = key; P.lastSec = -1;
   const me = s.roster?.[P.pid], ghost = me && me.l <= 0;
-  document.body.classList.toggle("night", !!s.final && s.phase !== "lobby");
+  document.body.classList.toggle("night", !!s.final && s.phase !== "lobby"); document.body.classList.add("phone");
   let h = phoneHead();
   if (ghost && !["lobby", "end"].includes(s.phase)) h += `<div class="ghostbar">${me.late ? "Has llegado con la partida empezada: juegas" : "Estás eliminado, pero sigues jugando"} en segundo plano. Tus respuestas no afectan a nadie.</div>`;
   h += PV[s.phase] ? PV[s.phase](s, me) : "";
@@ -762,7 +840,7 @@ function renderPhone(force) {
   if (keep != null && $("#ai")) $("#ai").value = keep;
   if ($("#ai") && document.activeElement !== $("#ai")) $("#ai").focus();
   const snd = P.sounded[key] ? null : (P.sounded[key] = 1, s.phase);
-  if (s.phase === "spin") { if (snd) sfx.spin(); spinWheel(s.spinTo, Math.max(0, P.recv + s.t - 800 - Date.now())) }
+  if (s.phase === "spin") { const left = P.recv + s.t - Date.now(), el = Math.max(0, (T_CD + T_SPIN - left) / 1000); cdSounds(el, !!snd); spinWheel(s.spinTo, Math.max(0, left - 800), Math.max(0, T_CD - el * 1000)) }
   if (snd === "q") sfx.q(); if (snd === "final") sfx.final(); if (snd === "vote" && s.doubts?.some(d => d.v.includes(P.pid))) sfx.vote();
   if (snd === "reveal" && me) { const r = s.res?.[P.pid], nr = Object.keys(s.roster || {}).length; for (let i = 0; i < nr; i++) setTimeout(sfx.flip, i * STEP * 1000); setTimeout(() => r?.ghost ? (r.would ? sfx.ok() : sfx.lose()) : r?.lost && !r.saved ? (me.l <= 0 ? sfx.out() : sfx.lose()) : sfx.ok(), (nr * STEP + .3) * 1000) }
   if (s.phase === "end") { if (snd) sfx.win(); confetti(true) } else confetti(false);
@@ -779,7 +857,7 @@ function phoneLive() {
   if (s?.phase === "lobby" && !P.host) return `<div class="panel"><h2>Jugadores</h2>${playersChips({ ...(s.pl || {}), ...(P.players || {}) }, s.wins)}</div>`;
   return "";
 }
-const playersChips = (pl, wins) => { const e = Object.entries(pl || {}); return e.length ? `<div class="chips">${e.map(([id, p]) => `<span class="chip">${av(p.a, 30)}${esc(p.n)}${cup(wins?.[id])}</span>`).join("")}</div><p class="muted tiny" style="margin:8px 0 0">${e.length} jugador${e.length > 1 ? "es" : ""}</p>` : "" };
+const playersChips = (pl, wins) => { const e = Object.entries(pl || {}); return e.length ? `<div class="chips">${e.map(([id, p]) => `<span class="chip">${av(p.a, 42)}${esc(p.n)}${p.b ? `<span class="bot">BOT</span>` : ""}${cup(wins?.[id])}</span>`).join("")}</div><p class="muted tiny" style="margin:8px 0 0">${e.length} jugador${e.length > 1 ? "es" : ""}</p>` : "" };
 function hostLobby() {
   const base = location.origin + location.pathname, mk = MOCK ? "&mock" : "";
   const ps = vals(H.room.players);
@@ -793,7 +871,7 @@ function hostLobby() {
 }
 const PV = {
   lobby: () => P.host ? hostLobby() : `<div class="panel center"><div class="state">¡Estás dentro!</div><p class="muted">Esperando a que empiece la partida.</p></div>`,
-  spin: s => `<div class="center pwheel">${wheelHTML(s.mode)}<div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
+  spin: s => `<div class="center pwheel"><div class="cdwrap">${wheelHTML(s.mode)}${cdHTML(Math.max(0, (T_CD + T_SPIN - (P.recv + s.t - Date.now())) / 1000))}</div><div id="tname" class="state hide" style="margin-top:16px;color:#fff">${esc(THEMES[s.theme].n)}</div></div>`,
   final: (s, me) => `<div class="final" style="padding:4vh 0"><h1 style="font-size:96px">FINAL</h1><p style="font-size:19px">${me && me.l > 0 ? "¡Estás en la final! Sigues con tus vidas. Fallar o coincidir quita una vida. Cada pregunta, 2 segundos menos." : "Sigues jugando en segundo plano."}</p></div>`,
   q: (s, me) => {
     const mine = P.sent[rk(s)];
@@ -832,10 +910,10 @@ const PV = {
     return `<div class="panel" style="padding:14px 16px;margin-bottom:12px"><p class="tiny" style="margin:0 0 8px;font-weight:800">${esc(s.q?.t || "")}</p>${boardHTML(s.roster, lm(s), s.res, s.wins, first)}</div>
       <div class="late" style="--d:${after}s"><div class="res ${cls}"><div class="disp">${title}</div><p>${txt}</p></div>
       <button class="go" id="ready" style="width:100%;margin-top:16px" ${rd ? "disabled" : ""}>${rd ? "Esperando a los demás…" : "Listo"}</button>
-      <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">15</span> s.</p>${ghostRankHTML(s, P.pid)}</div>`;
+      <p class="muted center tiny" style="color:#fff;opacity:.8">Sigue cuando todos estéis listos o en <span id="tnum">17</span> s.</p>${ghostRankHTML(s, P.pid)}</div>`;
   },
   end: (s, me) => { const w = s.roster?.[s.winner] || {}, mine = s.winner === P.pid;
-    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 90)}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>${awards(s)}${tally(s)}${ghostRankHTML(s, P.pid)}
+    return `<div class="win pwin">${TROPHY}<div class="winav">${av(w.a, 96, "ok")}</div><h1>${mine ? "¡Has ganado!" : esc(w.n || "")}</h1><p class="quote">«${esc(s.quote || "")}»</p>${awards(s)}${tally(s)}${ghostRankHTML(s, P.pid)}
       ${P.againGid === s.gid ? `<button class="go" disabled style="width:100%;margin-top:18px">Esperando a los demás…</button>` : `<button class="go" id="pagain" style="width:100%;margin-top:18px">Jugar otra vez</button>`}</div>` }
 };
 
@@ -881,6 +959,7 @@ document.addEventListener("click", e => {
     if (b.dataset.tans) G.tans = TANS[Math.max(0, Math.min(TANS.length - 1, TANS.indexOf(G.tans) + +b.dataset.tans))];
     publish(); return H.headless ? renderPhone(true) : renderScreen(true);
   }
+  if (b.dataset.bot && H.G?.phase === "lobby" && !H.viewer) return addBot(+b.dataset.bot);
   if (b.dataset.per) { H.G.perTheme = Math.max(1, Math.min(8, H.G.perTheme + +b.dataset.per)); ls.set("nc.per", H.G.perTheme); publish(); return renderScreen(true) }
   if (b.id === "again" && !H.viewer) return startGame();
   if (b.id === "pagain" && P.code && P.s) { P.againGid = P.s.gid; net.set(PR(`again/${P.pid}`), P.s.gid); return renderPhone(true) }
