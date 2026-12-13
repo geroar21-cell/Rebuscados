@@ -85,6 +85,12 @@ themes: [
 5|Una fruta de hueso|melocotón;cereza;ciruela;albaricoque;nectarina;mango;aceituna/oliva;dátil;paraguayo
 5|Un animal que da miel o seda|abeja;gusano de seda;avispa;araña;abejorro
 4|Un animal del Polo Norte|oso polar;morsa;foca;zorro ártico;reno;narval;búho nival;lobo ártico;beluga
+7|Un color del arcoíris|rojo;naranja;amarillo;verde;azul;añil/índigo/anil;violeta/morado
+4|Un planeta rocoso del sistema solar|mercurio;venus;tierra;marte
+6|Un reino de los seres vivos|animal/animales;vegetal/plantas/plantae;hongos/fungi;protista/protistas/protoctistas;monera/bacterias;arqueas
+12|Una parte de la flor|pétalo;sépalo;estambre;pistilo;cáliz;corola;pedúnculo;polen;ovario;estigma;antera;receptáculo
+5|Un animal de los «cinco grandes» de los safaris|león;leopardo;elefante;rinoceronte;búfalo
+5|Un gran simio|gorila;chimpancé;orangután;bonobo;humano/ser humano/hombre
 `},
 {k:"dep", n:"Deporte", c:"#1f6feb", q:`
 10*|Un deporte individual|tenis;golf;atletismo;natación;ciclismo;boxeo;judo;karate/kárate;taekwondo;esgrima;gimnasia;gimnasia rítmica;tiro con arco;surf;esquí;patinaje;escalada;triatlón;halterofilia;ajedrez;squash;bádminton;tenis de mesa/ping pong;equitación;remo;piragüismo;snowboard;skate;lucha;motociclismo;automovilismo/fórmula 1;maratón;running/correr;billar;dardos;tiro;salto de altura;pentatlón;bmx;windsurf;crossfit;pádel;golf;padel;yoga;culturismo;trail;skeleton;bolos
@@ -148,6 +154,12 @@ themes: [
 4|Una pieza del equipo de un ciclista|casco;bicicleta;maillot;culote;guantes;gafas;zapatillas
 5|Un equipo de fútbol de Madrid|real madrid;atlético de madrid/atlético;rayo vallecano/rayo;getafe;leganés;alcorcón;fuenlabrada
 5|Un equipo de fútbol andaluz|sevilla;betis/real betis;málaga;cádiz;granada;almería;córdoba;recreativo de huelva/recreativo;xerez;jaén
+6|Una prueba del pentatlón moderno|esgrima;natación;equitación/hípica;tiro;carrera/correr;obstáculos/carrera de obstáculos
+10|Un color de cinturón de judo o kárate|blanco;amarillo;naranja;verde;azul;marrón;negro;rojo;morado;gris
+4|Una prueba de lanzamiento en atletismo|peso;disco;jabalina;martillo
+4|Una prueba de salto en atletismo|longitud;altura;triple/triple salto;pértiga
+5|Un puesto en voleibol|colocador;líbero;opuesto;central;receptor/punta/atacante
+12|Un deporte de los Juegos Olímpicos de invierno|esquí/esquí alpino;snowboard;patinaje/patinaje artístico/patinaje de velocidad;hockey/hockey sobre hielo;curling;biatlón;bobsleigh/bobsled;luge;skeleton;salto de esquí;combinada nórdica;esquí de fondo
 `},
 {k:"geo", n:"Geografía", c:"#0f9d9a", q:`
 8|Una isla canaria|tenerife;gran canaria;lanzarote;fuerteventura;la palma;la gomera/gomera;el hierro/hierro;la graciosa/graciosa;alegranza;lobos;montaña clara
@@ -209,6 +221,14 @@ themes: [
 4|Un país de Oceanía|australia;nueva zelanda;papúa nueva guinea;fiyi;islas salomón;vanuatu;samoa;tonga;kiribati;micronesia;islas marshall;palaos;nauru;tuvalu
 5|Un país que tenga frontera con Brasil|argentina;uruguay;paraguay;bolivia;perú;colombia;venezuela;guyana;surinam;guayana francesa/francia
 8*|Algo que se encuentra en la playa|arena;mar;ola;concha;piedra;alga;cangrejo;gaviota;medusa;sombrilla;toalla;hamaca;tumbona;chiringuito;socorrista;bañista;castillo de arena;cubo;pala;rastrillo;crema solar/crema;pelota;palas;barca;velero;faro;roca;duna;caracola;estrella de mar;red;tabla de surf;flotador;chancla;bañador;bikini;gafas de sol;nevera;sol;bandera;espigón;paseo marítimo;ducha;pez;agua;sal;turista;vendedor;helado;colchoneta;pareo;gorra;sombrero;puesta de sol;cometa;puerto;acantilado;arena mojada;marea;chanclas;nevera portátil;libro;revista;moto de agua;kayak;hidropedal/patín
+11|Un país que limita con Francia|españa;andorra;mónaco;italia;suiza;alemania;luxemburgo;bélgica;brasil;surinam;países bajos/holanda
+7|Una comunidad autónoma con costa en el Mediterráneo|cataluña;comunidad valenciana/valencia;murcia/región de murcia;andalucía;islas baleares/baleares;ceuta;melilla
+7|Un país del G7|estados unidos/eeuu/usa;canadá;reino unido/inglaterra;francia;alemania;italia;japón
+8|La capital de una isla canaria|santa cruz de tenerife/santa cruz;las palmas de gran canaria/las palmas;arrecife;puerto del rosario;san sebastián de la gomera/san sebastián;santa cruz de la palma;valverde;caleta de sebo
+10|Un país por el que pasa el Danubio|alemania;austria;eslovaquia;hungría;croacia;serbia;rumanía;bulgaria;moldavia;ucrania
+5|Un país con costa en el mar Caspio|rusia;kazajistán;turkmenistán;irán;azerbaiyán
+7|Una comunidad autónoma con una sola provincia|asturias;cantabria;la rioja/rioja;navarra;madrid/comunidad de madrid;murcia/región de murcia;islas baleares/baleares
+9|Un país que limita con Alemania|dinamarca;polonia;república checa/chequia;austria;suiza;francia;luxemburgo;bélgica;países bajos/holanda
 `},
 {k:"cie", n:"Ciencia y tecnología", c:"#7048e8", q:`
 8*|Una red social|instagram;tiktok;facebook;x/twitter;youtube;linkedin;snapchat;pinterest;reddit;twitch;bereal;threads;bluesky;tumblr;whatsapp;discord;telegram;tuenti;myspace;flickr;wechat;mastodon;vk;weibo;quora;clubhouse;vine;onlyfans;telegram
@@ -274,6 +294,12 @@ themes: [
 5|Una tecla de flecha o de dirección|arriba;abajo;izquierda;derecha
 5|Un tipo de diente|incisivo;canino/colmillo;premolar;molar;muela del juicio
 5|Un movimiento de la Tierra|rotación;traslación;precesión;nutación
+5|Un sentido del cuerpo humano|vista;oído;olfato;gusto;tacto
+12|Una parte de la célula|núcleo;membrana;citoplasma;mitocondria;ribosoma;pared celular;vacuola;cloroplasto;aparato de golgi/golgi;retículo endoplasmático/retículo;lisosoma;centriolo
+7|Una unidad básica del Sistema Internacional|metro;kilogramo/kilo;segundo;amperio;kelvin;mol;candela
+12|Una tecla especial del teclado del ordenador|control/ctrl;alt;mayúsculas/shift;alt gr;windows/tecla windows;comando/command/cmd;fn;bloq mayús;intro/enter;escape/esc;tabulador/tab;espacio/barra espaciadora
+7|Un navegador de internet|chrome/google chrome;firefox;safari;edge/microsoft edge;opera;internet explorer/explorer;brave
+8|Un tipo de energía renovable|solar;eólica;hidráulica/hidroeléctrica;geotérmica;mareomotriz;biomasa;undimotriz;biocombustible
 `},
 {k:"ocio", n:"Ocio y cultura", c:"#e8590c", q:`
 10*|Un instrumento musical|guitarra;piano;batería;violín;flauta;trompeta;saxofón;bajo;violonchelo/chelo;arpa;clarinete;acordeón;tambor;xilófono;contrabajo;trombón;tuba;ukelele;gaita;castañuelas;órgano;teclado;viola;oboe;fagot;banjo;mandolina;armónica;triángulo;pandereta;cajón;bandurria;laúd;timbal;platillos;maracas;sintetizador;bongó;flauta travesera;flauta dulce;trompa;dulzaina;txistu;sitar;didgeridoo;marimba;campanas;cítara;guitarra eléctrica;charango;bombo;caja;güiro;ocarina;cuatro;tabla;theremin
@@ -334,6 +360,12 @@ themes: [
 5|Un personaje de El Mago de Oz|dorothy;espantapájaros;hombre de hojalata;león;toto;mago;bruja
 5|Un Teletubbie o personaje de Barrio Sésamo|tinky winky;dipsy;laa laa;po;epi;blas;coco;triki/monstruo de las galletas;elmo;caponata
 5|Un hermano Marx|groucho;harpo;chico;zeppo;gummo
+4|Un Beatle|john lennon/lennon/john;paul mccartney/mccartney/paul;george harrison/harrison/george;ringo starr/ringo
+5|Un instrumento de cuerda de una orquesta|violín;viola;violonchelo/chelo/cello;contrabajo;arpa
+4|Una Tortuga Ninja|leonardo;donatello;raphael/rafael;michelangelo/miguel ángel
+12|Un personaje de Super Mario|mario;luigi;peach/princesa peach;bowser;toad;yoshi;wario;waluigi;daisy;donkey kong;koopa;goomba
+6|Un protagonista de la serie Friends|rachel;monica;phoebe;joey;chandler;ross
+4|Un miembro de Los 4 Fantásticos|la cosa/cosa;antorcha humana/antorcha;mujer invisible/sue storm;mister fantástico/señor fantástico/reed richards
 `},
 {k:"len", n:"Día a día", c:"#d6336c", q:`
 5|Una vocal|a;e;i;o;u
@@ -393,6 +425,13 @@ themes: [
 5|Una parte del día|mañana;mediodía;tarde;noche;madrugada;amanecer;atardecer
 4|Una habitación de la casa|cocina;baño/cuarto de baño/aseo/servicio;salón/sala de estar;dormitorio/habitación/cuarto;comedor;pasillo;terraza/balcón;despacho/estudio;trastero;garaje;sótano;desván/buhardilla;azotea;patio;lavadero;recibidor/entrada/hall;vestidor;despensa;cuarto de juegos;bodega
 5|Una talla de ropa|xs;s;m;l;xl;xxl
+7|Un billete de euro|5/cinco;10/diez;20/veinte;50/cincuenta;100/cien;200/doscientos;500/quinientos
+11|Una parte del zapato|suela;cordón/cordones;tacón;plantilla;puntera;lengüeta;empeine;ojal/ojales;contrafuerte;talón;forro
+10|Algo que se pone en la cama|sábana;almohada;funda;manta;edredón;colcha;nórdico;cubrecama;colchón;cojín
+9|Una forma de pagar|efectivo/dinero/billetes/en metálico;tarjeta/tarjeta de crédito/tarjeta de débito;bizum;transferencia;cheque;paypal;móvil/apple pay/google pay;domiciliación;contrarreembolso/contra reembolso
+13|Un mueble del dormitorio|cama;armario;mesita/mesilla/mesita de noche;cómoda;tocador;espejo;silla;escritorio;estantería;zapatero;galán;baúl;litera
+6|Una fiesta de diciembre en España|navidad/nochebuena;nochevieja;santos inocentes/inocentes;día de la constitución/constitución;inmaculada/inmaculada concepción;san esteban
+12|Un signo de puntuación|punto;coma;punto y coma;dos puntos;interrogación;exclamación;comillas;paréntesis;guion;puntos suspensivos;raya;corchete
 `}
 ],
 final: `
